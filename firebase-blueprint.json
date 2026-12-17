@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and active family hub pointer for an authenticated family member.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown inside family hubs."
+        },
+        "avatarColor": {
+          "type": "string",
+          "enum": ["TERRACOTTA", "SAGE", "AMBER", "CORAL", "PINE", "OCEAN", "PLUM"],
+          "description": "Selected warm avatar badge color."
+        },
+        "activeFamilyId": {
+          "type": "string",
+          "description": "Optional invite code / document ID of the currently active family hub."
+        },
+        "totalEmbers": {
+          "type": "integer",
+          "description": "Total lifetime Ember points earned across quests."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "avatarColor", "totalEmbers", "createdAt", "updatedAt"]
+    },
+    "FamilyHub": {
+      "title": "FamilyHub",
+      "description": "Shared family space identified by a short invite code.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Friendly family name (e.g., The Rivera Hearth)."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "6-character uppercase invite code matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who created the family hub."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of authenticated member UIDs (max 12)."
+        },
+        "hearthStreak": {
+          "type": "integer",
+          "description": "Shared family quest completion count / streak."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["name", "inviteCode", "ownerId", "memberUids", "hearthStreak", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Member entry inside a family hub with denormalized memberUids for rule evaluation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member's name in this family."
+        },
+        "roleLabel": {
+          "type": "string",
+          "enum": ["Parent", "Kid", "Grandparent", "Explorer"],
+          "description": "Friendly family role tag."
+        },
+        "avatarColor": {
+          "type": "string",
+          "enum": ["TERRACOTTA", "SAGE", "AMBER", "CORAL", "PINE", "OCEAN", "PLUM"],
+          "description": "Avatar badge color token."
+        },
+        "embers": {
+          "type": "integer",
+          "description": "Embers earned in this family hub."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of family member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["uid", "displayName", "roleLabel", "avatarColor", "embers", "memberUids", "createdAt", "updatedAt"]
+    },
+    "DailyQuest": {
+      "title": "DailyQuest",
+      "description": "Shared daily family quest or chore with Ember reward.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Quest title."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MORNING", "CHORES", "KINDNESS", "LEARNING", "EVENING"],
+          "description": "Quest category."
+        },
+        "rewardEmbers": {
+          "type": "integer",
+          "description": "Embers awarded upon completion (5..200)."
+        },
+        "assignedToName": {
+          "type": "string",
+          "description": "Display name of assignee or Anyone."
+        },
+        "assignedToUid": {
+          "type": "string",
+          "description": "Optional UID of assigned member."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "COMPLETED"],
+          "description": "Quest lifecycle state; COMPLETED is terminal."
+        },
+        "completedByUid": {
+          "type": "string",
+          "description": "Optional UID of member who completed the quest."
+        },
+        "completedByName": {
+          "type": "string",
+          "description": "Optional display name of member who completed the quest."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of member who created the quest."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of family member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["title", "category", "rewardEmbers", "assignedToName", "status", "createdByUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "MemoryNote": {
+      "title": "MemoryNote",
+      "description": "Gratitude note or family memory stored in the shared Memory Jar.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Memory or gratitude text (1..500 chars)."
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the family member who wrote the note."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the note author."
+        },
+        "authorColor": {
+          "type": "string",
+          "enum": ["TERRACOTTA", "SAGE", "AMBER", "CORAL", "PINE", "OCEAN", "PLUM"],
+          "description": "Paper tint / author color token."
+        },
+        "tag": {
+          "type": "string",
+          "enum": ["GRATITUDE", "LAUGH", "MILESTONE", "KINDNESS"],
+          "description": "Memory jar category tag."
+        },
+        "heartsCount": {
+          "type": "integer",
+          "description": "Number of family heart reactions."
+        },
+        "likedByUids": {
+          "type": "array",
+          "description": "UIDs of family members who hearted this memory."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of family member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["message", "authorUid", "authorName", "authorColor", "tag", "heartsCount", "likedByUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "WheelOption": {
+      "title": "WheelOption",
+      "description": "Slice option on the Weekend Adventure or Dinner Tonight spin wheel.",
+      "type": "object",
+      "properties": {
+        "wheelType": {
+          "type": "string",
+          "enum": ["ADVENTURE", "DINNER"],
+          "description": "Which wheel owns this option."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short slice label (1..80 chars)."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Optional note or detail (0..120 chars)."
+        },
+        "colorToken": {
+          "type": "string",
+          "enum": ["TERRACOTTA", "SAGE", "AMBER", "CORAL", "PINE", "OCHRE", "PLUM", "OCEAN"],
+          "description": "Slice color token."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of member who added the slice."
+        },
+        "winCount": {
+          "type": "integer",
+          "description": "How many times the wheel has landed on this option."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of family member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["wheelType", "title", "subtitle", "colorToken", "createdByUid", "winCount", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and active family hub reference."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyHub" },
+      "description": "Shared family hub metadata indexed by 6-character invite code."
+    },
+    "/families/{familyId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Family members and their earned Ember counts."
+    },
+    "/families/{familyId}/quests/{questId}": {
+      "schema": { "$ref": "#/entities/DailyQuest" },
+      "description": "Shared daily family quests and completion status."
+    },
+    "/families/{familyId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryNote" },
+      "description": "Shared gratitude and memory jar notes."
+    },
+    "/families/{familyId}/wheelOptions/{optionId}": {
+      "schema": { "$ref": "#/entities/WheelOption" },
+      "description": "Weekend adventure and dinner spin wheel slices."
+    }
+  }
+}

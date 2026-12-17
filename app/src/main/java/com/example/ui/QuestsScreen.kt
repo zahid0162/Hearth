@@ -1,0 +1,553 @@
+package com.example.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.DailyQuest
+import com.example.data.FamilyHub
+import com.example.data.FamilyMember
+import com.example.data.HearthColorToken
+import com.example.data.QuestCategory
+import com.example.data.QuestStatus
+import com.example.ui.components.EmptyHearthState
+import com.example.ui.components.MemberAvatarBadge
+
+private enum class QuestFilter(val label: String) {
+    ALL("All"),
+    OPEN("Open"),
+    COMPLETED("Done")
+}
+
+@Composable
+fun QuestsScreen(
+    family: FamilyHub,
+    members: List<FamilyMember>,
+    quests: List<DailyQuest>,
+    currentMemberName: String,
+    onAddQuest: (title: String, category: QuestCategory, rewardEmbers: Long, assignedToName: String, assignedToUid: String?) -> Unit,
+    onCompleteQuest: (DailyQuest) -> Unit,
+    onRepeatQuest: (DailyQuest) -> Unit,
+    onDeleteQuest: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedFilter by remember { mutableStateOf(QuestFilter.ALL) }
+    var showAddSheet by remember { mutableStateOf(false) }
+
+    val openCount = remember(quests) { quests.count { QuestStatus.fromRaw(it.status) == QuestStatus.OPEN } }
+    val completedCount = remember(quests) { quests.count { QuestStatus.fromRaw(it.status) == QuestStatus.COMPLETED } }
+    val progress = remember(quests.size, completedCount) {
+        if (quests.isEmpty()) 0f else completedCount.toFloat() / quests.size.toFloat()
+    }
+
+    val filteredQuests = remember(quests, selectedFilter) {
+        when (selectedFilter) {
+            QuestFilter.ALL -> quests
+            QuestFilter.OPEN -> quests.filter { QuestStatus.fromRaw(it.status) == QuestStatus.OPEN }
+            QuestFilter.COMPLETED -> quests.filter { QuestStatus.fromRaw(it.status) == QuestStatus.COMPLETED }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { showAddSheet = true },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text("New Quest") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("add_quest_fab")
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                QuestProgressHeroCard(
+                    openCount = openCount,
+                    completedCount = completedCount,
+                    totalQuestsCompleted = family.hearthStreak,
+                    progress = progress
+                )
+            }
+
+            if (members.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Family Embers",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(members, key = { it.uid }) { member ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = MaterialTheme.shapes.medium,
+                                    tonalElevation = 1.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        MemberAvatarBadge(
+                                            name = member.displayName,
+                                            colorToken = HearthColorToken.fromRaw(member.avatarColor),
+                                            size = 32.dp
+                                        )
+                                        Column {
+                                            Text(
+                                                text = member.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${member.embers} Embers",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    QuestFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { selectedFilter = filter },
+                            label = { Text(filter.label) },
+                            modifier = Modifier.testTag("quest_filter_${filter.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            if (filteredQuests.isEmpty()) {
+                item {
+                    EmptyHearthState(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = if (selectedFilter == QuestFilter.COMPLETED) {
+                            "No completed quests yet"
+                        } else {
+                            "All clear for today!"
+                        },
+                        subtitle = "Tap + New Quest to add a morning habit, chore, or kindness mission for your family."
+                    )
+                }
+            } else {
+                items(filteredQuests, key = { it.id }) { quest ->
+                    QuestCard(
+                        quest = quest,
+                        onComplete = { onCompleteQuest(quest) },
+                        onRepeat = { onRepeatQuest(quest) },
+                        onDelete = { onDeleteQuest(quest.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddSheet) {
+        AddQuestBottomSheet(
+            members = members,
+            onDismiss = { showAddSheet = false },
+            onSubmit = { title, cat, reward, assigneeName, assigneeUid ->
+                onAddQuest(title, cat, reward, assigneeName, assigneeUid)
+                showAddSheet = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuestProgressHeroCard(
+    openCount: Int,
+    completedCount: Int,
+    totalQuestsCompleted: Long,
+    progress: Float
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        )
+                    )
+                )
+                .padding(20.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Daily Family Quests",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = if (openCount == 0) "Every quest completed!" else "$openCount open • $completedCount done",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "$totalQuestsCompleted",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestCard(
+    quest: DailyQuest,
+    onComplete: () -> Unit,
+    onRepeat: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val isCompleted = QuestStatus.fromRaw(quest.status) == QuestStatus.COMPLETED
+    val category = QuestCategory.fromRaw(quest.category)
+    val cardColor by animateColorAsState(
+        targetValue = if (isCompleted) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        label = "questCardBg"
+    )
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = cardColor),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompleted) 0.dp else 1.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { if (!isCompleted) onComplete() },
+                enabled = !isCompleted,
+                modifier = Modifier.testTag("complete_quest_${quest.id}")
+            ) {
+                Icon(
+                    imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (isCompleted) "Quest completed" else "Complete quest ${quest.title}",
+                    tint = if (isCompleted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = quest.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                    color = if (isCompleted) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = category.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = "+${quest.rewardEmbers} Embers",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = if (isCompleted && !quest.completedByName.isNullOrBlank()) {
+                            "Done by ${quest.completedByName}"
+                        } else {
+                            "For ${quest.assignedToName}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (isCompleted) {
+                IconButton(onClick = onRepeat) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = "Repeat quest ${quest.title}",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Delete quest ${quest.title}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddQuestBottomSheet(
+    members: List<FamilyMember>,
+    onDismiss: () -> Unit,
+    onSubmit: (title: String, category: QuestCategory, reward: Long, assignedName: String, assignedUid: String?) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(QuestCategory.CHORES) }
+    var rewardEmbers by remember { mutableLongStateOf(25L) }
+    var selectedAssignee by remember { mutableStateOf<Pair<String, String?>>("Anyone" to null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "Create Family Quest",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(100) },
+                label = { Text("Quest Description") },
+                placeholder = { Text("e.g., Water the porch plants") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("new_quest_title_input")
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Category", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    QuestCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.label) }
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ember Reward", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(10L, 25L, 50L, 100L).forEach { value ->
+                        FilterChip(
+                            selected = rewardEmbers == value,
+                            onClick = { rewardEmbers = value },
+                            label = { Text("+$value") }
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Assign To", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedAssignee.second == null,
+                        onClick = { selectedAssignee = "Anyone" to null },
+                        label = { Text("Anyone") }
+                    )
+                    members.forEach { member ->
+                        FilterChip(
+                            selected = selectedAssignee.second == member.uid,
+                            onClick = { selectedAssignee = member.displayName to member.uid },
+                            label = { Text(member.displayName) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        onSubmit(
+                            title,
+                            category,
+                            rewardEmbers,
+                            selectedAssignee.first,
+                            selectedAssignee.second
+                        )
+                    },
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier.testTag("save_quest_button")
+                ) {
+                    Text("Add Quest")
+                }
+            }
+        }
+    }
+}

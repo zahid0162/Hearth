@@ -1,0 +1,394 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColorToken(token) {
+      return token in ['TERRACOTTA', 'SAGE', 'AMBER', 'CORAL', 'PINE', 'OCEAN', 'PLUM', 'OCHRE'];
+    }
+
+    function isValidMemberUids(list) {
+      return list is list &&
+             list.size() >= 1 &&
+             list.size() <= 12 &&
+             list[0] is string;
+    }
+
+    function getFamilyData(familyId) {
+      return get(/databases/$(database)/documents/families/$(familyId)).data;
+    }
+
+    function isFamilyMember(familyId) {
+      return exists(/databases/$(database)/documents/families/$(familyId)) &&
+             request.auth.uid in getFamilyData(familyId).memberUids;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.avatarColor is string && isValidColorToken(data.avatarColor) &&
+             (!('activeFamilyId' in data) || (isValidId(data.activeFamilyId) && data.activeFamilyId.size() >= 4 && data.activeFamilyId.size() <= 32)) &&
+             data.totalEmbers is int && data.totalEmbers >= 0 && data.totalEmbers <= 10000000;
+    }
+
+    function isValidFamilyHub(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 16 &&
+             data.inviteCode.matches('^[A-Z0-9]+$') &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidMemberUids(data.memberUids) &&
+             data.hearthStreak is int && data.hearthStreak >= 0 && data.hearthStreak <= 1000000;
+    }
+
+    function isValidFamilyMember(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.roleLabel is string && data.roleLabel in ['Parent', 'Kid', 'Grandparent', 'Explorer'] &&
+             data.avatarColor is string && isValidColorToken(data.avatarColor) &&
+             data.embers is int && data.embers >= 0 && data.embers <= 10000000 &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    function isValidDailyQuest(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && data.category in ['MORNING', 'CHORES', 'KINDNESS', 'LEARNING', 'EVENING'] &&
+             data.rewardEmbers is int && data.rewardEmbers >= 5 && data.rewardEmbers <= 200 &&
+             data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 60 &&
+             (!('assignedToUid' in data) || (data.assignedToUid is string && data.assignedToUid.size() >= 1 && data.assignedToUid.size() <= 128)) &&
+             data.status is string && data.status in ['OPEN', 'COMPLETED'] &&
+             (!('completedByUid' in data) || (data.completedByUid is string && data.completedByUid.size() >= 1 && data.completedByUid.size() <= 128)) &&
+             (!('completedByName' in data) || (data.completedByName is string && data.completedByName.size() >= 1 && data.completedByName.size() <= 60)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    function isValidMemoryNote(data) {
+      return data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorColor is string && isValidColorToken(data.authorColor) &&
+             data.tag is string && data.tag in ['GRATITUDE', 'LAUGH', 'MILESTONE', 'KINDNESS'] &&
+             data.heartsCount is int && data.heartsCount >= 0 && data.heartsCount <= 1000 &&
+             data.likedByUids is list && data.likedByUids.size() <= 12 &&
+             (data.likedByUids.size() == 0 || data.likedByUids[0] is string) &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    function isValidWheelOption(data) {
+      return data.wheelType is string && data.wheelType in ['ADVENTURE', 'DINNER'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.subtitle is string && data.subtitle.size() <= 120 &&
+             data.colorToken is string && isValidColorToken(data.colorToken) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.winCount is int && data.winCount >= 0 && data.winCount <= 100000 &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'avatarColor', 'totalEmbers', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarColor', 'activeFamilyId', 'totalEmbers', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'activeFamilyId', 'totalEmbers', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /families/{familyId} {
+      // List strictly scoped to families where caller is a member (no PII stored on FamilyHub)
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      // Direct invite-code lookup allowed for signed-in users knowing exact code
+      allow get: if isSignedIn() && isValidId(familyId);
+
+      allow create: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       incoming().inviteCode == familyId &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberUids', 'hearthStreak', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'hearthStreak', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidFamilyHub(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       isValidFamilyHub(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action: Member renames family or increments hearth streak
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hearthStreak', 'updatedAt'])
+                         ) ||
+                         // Action: New member joins via exact invite code (can only append self)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action: Non-owner leaves family (can only remove self)
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           request.auth.uid != existing().ownerId &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(familyId) && request.auth.uid == resource.data.ownerId;
+
+      match /members/{memberId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(memberId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberId) &&
+                         memberId == request.auth.uid &&
+                         incoming().uid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['uid', 'displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFamilyMember(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberId) &&
+                         isValidFamilyMember(incoming()) &&
+                         incoming().uid == existing().uid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action: Member edits own profile or embers
+                           (
+                             request.auth.uid == memberId &&
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'updatedAt'])
+                           ) ||
+                           // Action: Family member awards embers to a teammate
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['embers', 'updatedAt'])
+                           ) ||
+                           // Action: Sync denormalized memberUids with parent FamilyHub
+                           (
+                             isFamilyMember(familyId) &&
+                             incoming().memberUids == getFamilyData(familyId).memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberId) &&
+                         (request.auth.uid == memberId || (isFamilyMember(familyId) && getFamilyData(familyId).ownerId == request.auth.uid));
+      }
+
+      match /quests/{questId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(questId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(questId) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().status == 'OPEN' &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['title', 'category', 'rewardEmbers', 'assignedToName', 'status', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'category', 'rewardEmbers', 'assignedToName', 'assignedToUid', 'status', 'completedByUid', 'completedByName', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidDailyQuest(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(questId) &&
+                         isValidDailyQuest(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action: Complete an OPEN quest (COMPLETED is terminal)
+                           (
+                             existing().status == 'OPEN' &&
+                             incoming().status == 'COMPLETED' &&
+                             request.auth.uid in existing().memberUids &&
+                             incoming().completedByUid == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedByUid', 'completedByName', 'updatedAt'])
+                           ) ||
+                           // Action: Edit an OPEN quest
+                           (
+                             existing().status == 'OPEN' &&
+                             incoming().status == 'OPEN' &&
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'rewardEmbers', 'assignedToName', 'assignedToUid', 'updatedAt'])
+                           ) ||
+                           // Action: Sync denormalized memberUids with parent FamilyHub
+                           (
+                             isFamilyMember(familyId) &&
+                             incoming().memberUids == getFamilyData(familyId).memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(questId) && request.auth.uid in resource.data.memberUids;
+      }
+
+      match /memories/{memoryId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(memoryId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memoryId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().heartsCount == 0 &&
+                         incoming().likedByUids.size() == 0 &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['message', 'authorUid', 'authorName', 'authorColor', 'tag', 'heartsCount', 'likedByUids', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['message', 'authorUid', 'authorName', 'authorColor', 'tag', 'heartsCount', 'likedByUids', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidMemoryNote(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memoryId) &&
+                         isValidMemoryNote(incoming()) &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action: Heart / toggle reaction by a family member
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['heartsCount', 'likedByUids', 'updatedAt'])
+                           ) ||
+                           // Action: Author edits note text or tag
+                           (
+                             request.auth.uid == existing().authorUid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['message', 'tag', 'updatedAt'])
+                           ) ||
+                           // Action: Sync denormalized memberUids with parent FamilyHub
+                           (
+                             isFamilyMember(familyId) &&
+                             incoming().memberUids == getFamilyData(familyId).memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memoryId) &&
+                         (request.auth.uid == resource.data.authorUid || (isFamilyMember(familyId) && getFamilyData(familyId).ownerId == request.auth.uid));
+      }
+
+      match /wheelOptions/{optionId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(optionId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(optionId) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().winCount == 0 &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['wheelType', 'title', 'subtitle', 'colorToken', 'createdByUid', 'winCount', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['wheelType', 'title', 'subtitle', 'colorToken', 'createdByUid', 'winCount', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidWheelOption(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(optionId) &&
+                         isValidWheelOption(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().wheelType == existing().wheelType &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action: Record spin win (+1)
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().winCount == existing().winCount + 1 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['winCount', 'updatedAt'])
+                           ) ||
+                           // Action: Edit slice label/subtitle/color
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'colorToken', 'updatedAt'])
+                           ) ||
+                           // Action: Sync denormalized memberUids with parent FamilyHub
+                           (
+                             isFamilyMember(familyId) &&
+                             incoming().memberUids == getFamilyData(familyId).memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(optionId) && request.auth.uid in resource.data.memberUids;
+      }
+    }
+  }
+}

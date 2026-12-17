@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hearth</string>
+    <string name="auth_headline">Gather round the Hearth</string>
+    <string name="auth_subhead">One warm shared space for daily family quests, gratitude notes, and weekend spin wheels.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="tab_quests">Quests</string>
+    <string name="tab_jar">Memory Jar</string>
+    <string name="tab_wheels">Wheels</string>
+    <string name="onboarding_title">Set up your family Hearth</string>
+    <string name="onboarding_subtitle">Create a new family hub or join with an invite code shared by someone at home.</string>
+    <string name="create_family_title">Start a new Hearth</string>
+    <string name="join_family_title">Join with an invite code</string>
+    <string name="pull_random_memory">Pull a Memory</string>
+    <string name="spin_the_wheel">Spin</string>
+    <string name="sign_out">Sign Out</string>
+</resources>
