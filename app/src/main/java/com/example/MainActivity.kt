@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,9 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -59,9 +66,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.signOut
 import com.example.data.HearthColorToken
 import com.example.data.HearthRepository
+import com.example.data.MemoryNote
+import com.example.data.MemoryTag
+import com.example.data.WheelType
 import com.example.ui.AuthScreen
 import com.example.ui.FamilyOnboardingScreen
 import com.example.ui.HearthDashboardData
+import com.example.ui.HearthHomeScreen
 import com.example.ui.HearthTab
 import com.example.ui.HearthViewModel
 import com.example.ui.MemoryJarScreen
@@ -70,6 +81,7 @@ import com.example.ui.SpinWheelsScreen
 import com.example.ui.UiState
 import com.example.ui.components.FamilyProfileSheet
 import com.example.ui.components.HearthTopHeader
+import com.example.ui.components.MemberAvatarBadge
 import com.example.ui.theme.HearthTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -256,7 +268,7 @@ private fun HearthMainShell(
     defaultDisplayName: String,
     activeTab: HearthTab,
     statusBanner: String?,
-    spotlightMemory: com.example.data.MemoryNote?,
+    spotlightMemory: MemoryNote?,
     viewModel: HearthViewModel,
     onOpenAddOrJoinFamily: () -> Unit,
     onSignOut: () -> Unit
@@ -272,6 +284,10 @@ private fun HearthMainShell(
 
     var showFamilySheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    BackHandler(enabled = activeTab != HearthTab.HOME) {
+        viewModel.selectTab(HearthTab.HOME)
+    }
 
     LaunchedEffect(statusBanner) {
         if (!statusBanner.isNullOrBlank()) {
@@ -337,94 +353,170 @@ private fun HearthMainShell(
                     ) {
                         HearthTopHeader(
                             family = activeFamily,
+                            members = data.members,
                             currentMember = currentMember,
                             onCopyCode = { msg -> viewModel.showBanner(msg) },
                             onOpenFamilySheet = { showFamilySheet = true }
                         )
 
-                        when (activeTab) {
-                            HearthTab.QUESTS -> {
-                                QuestsScreen(
-                                    family = activeFamily,
-                                    members = data.members,
-                                    quests = data.quests,
-                                    currentMemberName = memberName,
-                                    onAddQuest = { title, cat, reward, assigneeName, assigneeUid ->
-                                        viewModel.addQuest(
-                                            family = activeFamily,
-                                            title = title,
-                                            category = cat,
-                                            rewardEmbers = reward,
-                                            assignedToName = assigneeName,
-                                            assignedToUid = assigneeUid
-                                        )
-                                    },
-                                    onCompleteQuest = { quest ->
-                                        viewModel.completeQuest(activeFamily.id, quest, memberName)
-                                    },
-                                    onRepeatQuest = { quest ->
-                                        viewModel.repeatQuest(activeFamily, quest)
-                                    },
-                                    onDeleteQuest = { questId ->
-                                        viewModel.deleteQuest(activeFamily.id, questId)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                        Crossfade(
+                            targetState = activeTab,
+                            animationSpec = tween(durationMillis = 200),
+                            modifier = Modifier.weight(1f),
+                            label = "hearthTabCrossfade"
+                        ) { tab ->
+                            when (tab) {
+                                HearthTab.HOME -> {
+                                    HearthHomeScreen(
+                                        family = activeFamily,
+                                        currentUserId = currentUserId,
+                                        currentMember = currentMember,
+                                        members = data.members,
+                                        quests = data.quests,
+                                        memories = data.memories,
+                                        rewards = data.rewards,
+                                        shoutouts = data.shoutouts,
+                                        onNavigateTab = { target -> viewModel.selectTab(target) },
+                                        onCompleteQuest = { quest ->
+                                            viewModel.completeQuest(activeFamily.id, quest, memberName)
+                                        },
+                                        onPullRandomMemory = { viewModel.pullRandomMemory(data.memories) },
+                                        onUpdateMood = { moodTag, moodNote ->
+                                            viewModel.updateMood(activeFamily.id, moodTag, moodNote)
+                                        },
+                                        onSendShoutout = { toMember, message, bonusEmbers ->
+                                            viewModel.sendShoutout(
+                                                family = activeFamily,
+                                                fromName = memberName,
+                                                fromColor = memberColor,
+                                                toMember = toMember,
+                                                message = message,
+                                                bonusEmbers = bonusEmbers
+                                            )
+                                        },
+                                        onDeleteShoutout = { shoutoutId ->
+                                            viewModel.deleteShoutout(activeFamily.id, shoutoutId)
+                                        },
+                                        onAddReward = { title, description, costEmbers, iconTag ->
+                                            viewModel.addReward(
+                                                family = activeFamily,
+                                                title = title,
+                                                description = description,
+                                                costEmbers = costEmbers,
+                                                iconTag = iconTag
+                                            )
+                                        },
+                                        onRedeemReward = { reward, member ->
+                                            viewModel.redeemReward(activeFamily.id, reward, member)
+                                        },
+                                        onDeleteReward = { rewardId ->
+                                            viewModel.deleteReward(activeFamily.id, rewardId)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
 
-                            HearthTab.MEMORY_JAR -> {
-                                MemoryJarScreen(
-                                    family = activeFamily,
-                                    memories = data.memories,
-                                    currentUserId = currentUserId,
-                                    spotlightMemory = spotlightMemory,
-                                    onPullRandomMemory = { viewModel.pullRandomMemory(data.memories) },
-                                    onDismissSpotlight = { viewModel.dismissSpotlightMemory() },
-                                    onAddMemory = { message, tag ->
-                                        viewModel.addMemory(
-                                            family = activeFamily,
-                                            message = message,
-                                            tag = tag,
-                                            authorName = memberName,
-                                            authorColor = memberColor
-                                        )
-                                    },
-                                    onToggleHeart = { note ->
-                                        viewModel.toggleMemoryHeart(activeFamily.id, note)
-                                    },
-                                    onDeleteMemory = { memoryId ->
-                                        viewModel.deleteMemory(activeFamily.id, memoryId)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                                HearthTab.QUESTS -> {
+                                    QuestsScreen(
+                                        family = activeFamily,
+                                        members = data.members,
+                                        quests = data.quests,
+                                        currentMemberName = memberName,
+                                        onAddQuest = { title, cat, reward, assigneeName, assigneeUid ->
+                                            viewModel.addQuest(
+                                                family = activeFamily,
+                                                title = title,
+                                                category = cat,
+                                                rewardEmbers = reward,
+                                                assignedToName = assigneeName,
+                                                assignedToUid = assigneeUid
+                                            )
+                                        },
+                                        onCompleteQuest = { quest ->
+                                            viewModel.completeQuest(activeFamily.id, quest, memberName)
+                                        },
+                                        onRepeatQuest = { quest ->
+                                            viewModel.repeatQuest(activeFamily, quest)
+                                        },
+                                        onDeleteQuest = { questId ->
+                                            viewModel.deleteQuest(activeFamily.id, questId)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
 
-                            HearthTab.SPIN_WHEELS -> {
-                                SpinWheelsScreen(
-                                    allOptions = data.wheelOptions,
-                                    onAddOption = { type, title, subtitle, color ->
-                                        viewModel.addWheelOption(
-                                            family = activeFamily,
-                                            wheelType = type,
-                                            title = title,
-                                            subtitle = subtitle,
-                                            colorToken = color
-                                        )
-                                    },
-                                    onRecordWin = { optionId ->
-                                        viewModel.recordWheelWin(activeFamily.id, optionId)
-                                    },
-                                    onDeleteOption = { optionId ->
-                                        viewModel.deleteWheelOption(activeFamily.id, optionId)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                HearthTab.MEMORY_JAR -> {
+                                    MemoryJarScreen(
+                                        family = activeFamily,
+                                        memories = data.memories,
+                                        currentUserId = currentUserId,
+                                        spotlightMemory = spotlightMemory,
+                                        onPullRandomMemory = { viewModel.pullRandomMemory(data.memories) },
+                                        onDismissSpotlight = { viewModel.dismissSpotlightMemory() },
+                                        onAddMemory = { message, tag ->
+                                            viewModel.addMemory(
+                                                family = activeFamily,
+                                                message = message,
+                                                tag = tag,
+                                                authorName = memberName,
+                                                authorColor = memberColor
+                                            )
+                                        },
+                                        onToggleHeart = { note ->
+                                            viewModel.toggleMemoryHeart(activeFamily.id, note)
+                                        },
+                                        onDeleteMemory = { memoryId ->
+                                            viewModel.deleteMemory(activeFamily.id, memoryId)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                HearthTab.SPIN_WHEELS -> {
+                                    SpinWheelsScreen(
+                                        allOptions = data.wheelOptions,
+                                        onAddOption = { type, title, subtitle, color ->
+                                            viewModel.addWheelOption(
+                                                family = activeFamily,
+                                                wheelType = type,
+                                                title = title,
+                                                subtitle = subtitle,
+                                                colorToken = color
+                                            )
+                                        },
+                                        onRecordWin = { option ->
+                                            viewModel.recordWheelWin(activeFamily.id, option)
+                                        },
+                                        onLogMemory = { option ->
+                                            val wheelName = WheelType.fromRaw(option.wheelType).label
+                                            viewModel.addMemory(
+                                                family = activeFamily,
+                                                message = "We spun \"${option.title}\" on the $wheelName wheel!",
+                                                tag = MemoryTag.MILESTONE,
+                                                authorName = memberName,
+                                                authorColor = memberColor
+                                            )
+                                        },
+                                        onDeleteOption = { optionId ->
+                                            viewModel.deleteWheelOption(activeFamily.id, optionId)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (activeTab == HearthTab.HOME && spotlightMemory != null) {
+        HomeMemorySpotlightDialog(
+            note = spotlightMemory,
+            onDrawAnother = { viewModel.pullRandomMemory(data.memories) },
+            onDismiss = { viewModel.dismissSpotlightMemory() }
+        )
     }
 
     if (showFamilySheet) {
@@ -442,8 +534,59 @@ private fun HearthMainShell(
 }
 
 @Composable
+private fun HomeMemorySpotlightDialog(
+    note: MemoryNote,
+    onDrawAnother: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colorToken = HearthColorToken.fromRaw(note.authorColor)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            MemberAvatarBadge(
+                name = note.authorName,
+                colorToken = colorToken,
+                size = 48.dp
+            )
+        },
+        title = {
+            Text(
+                text = "From ${note.authorName}",
+                style = MaterialTheme.typography.headlineMedium
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "“${note.message}”",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = MemoryTag.fromRaw(note.tag).label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDrawAnother) {
+                Text("Draw Another")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
 private fun TabIcon(tab: HearthTab, selected: Boolean) {
     val icon = when (tab) {
+        HearthTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
         HearthTab.QUESTS -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
         HearthTab.MEMORY_JAR -> if (selected) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder
         HearthTab.SPIN_WHEELS -> if (selected) Icons.Rounded.Casino else Icons.Outlined.Casino
@@ -453,6 +596,7 @@ private fun TabIcon(tab: HearthTab, selected: Boolean) {
 
 @Composable
 private fun tabLabel(tab: HearthTab): String = when (tab) {
+    HearthTab.HOME -> stringResource(R.string.tab_home)
     HearthTab.QUESTS -> stringResource(R.string.tab_quests)
     HearthTab.MEMORY_JAR -> stringResource(R.string.tab_jar)
     HearthTab.SPIN_WHEELS -> stringResource(R.string.tab_wheels)

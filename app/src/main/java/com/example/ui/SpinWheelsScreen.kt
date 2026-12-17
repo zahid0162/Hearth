@@ -37,7 +37,9 @@ import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -98,13 +100,15 @@ import kotlin.random.Random
 fun SpinWheelsScreen(
     allOptions: List<WheelOption>,
     onAddOption: (wheelType: WheelType, title: String, subtitle: String, color: HearthColorToken) -> Unit,
-    onRecordWin: (String) -> Unit,
+    onRecordWin: (WheelOption) -> Unit,
+    onLogMemory: (WheelOption) -> Unit,
     onDeleteOption: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedWheel by remember { mutableStateOf(WheelType.ADVENTURE) }
     var showAddSheet by remember { mutableStateOf(false) }
     var lastWinnerId by remember(selectedWheel) { mutableStateOf<String?>(null) }
+    var savedWinnerToJar by remember(selectedWheel, lastWinnerId) { mutableStateOf(false) }
     var isSpinning by remember { mutableStateOf(false) }
 
     val wheelOptions = remember(allOptions, selectedWheel) {
@@ -123,6 +127,7 @@ fun SpinWheelsScreen(
         scope.launch {
             isSpinning = true
             lastWinnerId = null
+            savedWinnerToJar = false
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
 
             val sliceCount = wheelOptions.size
@@ -148,7 +153,7 @@ fun SpinWheelsScreen(
             lastWinnerId = winner.id
             isSpinning = false
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onRecordWin(winner.id)
+            onRecordWin(winner)
         }
     }
 
@@ -208,23 +213,28 @@ fun SpinWheelsScreen(
 
             item {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = selectedWheel == WheelType.ADVENTURE,
-                        onClick = { if (!isSpinning) selectedWheel = WheelType.ADVENTURE },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = { Icon(Icons.Rounded.Explore, contentDescription = null) },
-                        modifier = Modifier.testTag("wheel_tab_adventure")
-                    ) {
-                        Text("Adventure")
-                    }
-                    SegmentedButton(
-                        selected = selectedWheel == WheelType.DINNER,
-                        onClick = { if (!isSpinning) selectedWheel = WheelType.DINNER },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = { Icon(Icons.Rounded.Restaurant, contentDescription = null) },
-                        modifier = Modifier.testTag("wheel_tab_dinner")
-                    ) {
-                        Text("Dinner")
+                    WheelType.entries.forEachIndexed { index, type ->
+                        val icon = when (type) {
+                            WheelType.ADVENTURE -> Icons.Rounded.Explore
+                            WheelType.DINNER -> Icons.Rounded.Restaurant
+                            WheelType.FAMILY_NIGHT -> Icons.Rounded.SportsEsports
+                        }
+                        SegmentedButton(
+                            selected = selectedWheel == type,
+                            onClick = { if (!isSpinning) selectedWheel = type },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = WheelType.entries.size
+                            ),
+                            icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("wheel_tab_${type.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = type.shortLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -252,6 +262,7 @@ fun SpinWheelsScreen(
                             rotationDegrees = rotationAnim.value,
                             borderColor = MaterialTheme.colorScheme.surface,
                             pointerColor = MaterialTheme.colorScheme.onBackground,
+                            rimColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -260,7 +271,8 @@ fun SpinWheelsScreen(
                             enabled = !isSpinning && wheelOptions.isNotEmpty(),
                             shape = CircleShape,
                             modifier = Modifier
-                                .size(78.dp)
+                                .size(80.dp)
+                                .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                 .testTag("spin_wheel_button")
                         ) {
                             Text(
@@ -284,43 +296,71 @@ fun SpinWheelsScreen(
                                     .fillMaxWidth()
                                     .testTag("wheel_winner_card")
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shape = CircleShape,
-                                        modifier = Modifier.size(46.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Celebration,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = CircleShape,
+                                            modifier = Modifier.size(46.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Celebration,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Winner: ${win.title}",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                            if (win.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = win.subtitle,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                                )
+                                            }
+                                            Text(
+                                                text = "Pinned to Home • Picked ${win.winCount} ${if (win.winCount == 1L) "time" else "times"}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
                                             )
                                         }
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Winner: ${win.title}",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (!savedWinnerToJar) {
+                                                savedWinnerToJar = true
+                                                onLogMemory(win)
+                                            }
+                                        },
+                                        enabled = !savedWinnerToJar,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("save_winner_to_jar_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (savedWinnerToJar) Icons.Rounded.Check else Icons.Rounded.Favorite,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        if (win.subtitle.isNotBlank()) {
-                                            Text(
-                                                text = win.subtitle,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                                            )
-                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Picked ${win.winCount} ${if (win.winCount == 1L) "time" else "times"}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
+                                            if (savedWinnerToJar) "Saved to Memory Jar" else "Save Tonight's Pick to Memory Jar"
                                         )
                                     }
                                 }
@@ -435,6 +475,7 @@ private fun SpinWheelCanvas(
     rotationDegrees: Float,
     borderColor: Color,
     pointerColor: Color,
+    rimColor: Color,
     modifier: Modifier = Modifier
 ) {
     val labelPaint = remember {
@@ -443,15 +484,23 @@ private fun SpinWheelCanvas(
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(4f, 0f, 1.5f, android.graphics.Color.argb(120, 0, 0, 0))
         }
     }
 
     Canvas(modifier = modifier) {
-        val diameter = size.minDimension - 24f
+        val diameter = size.minDimension - 28f
         val radius = diameter / 2f
-        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f + 8f)
+        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f + 10f)
         val center = Offset(topLeft.x + radius, topLeft.y + radius)
         val sweep = 360f / options.size
+
+        // Soft ambient rim behind wheel
+        drawCircle(
+            color = rimColor.copy(alpha = 0.22f),
+            radius = radius + 9f,
+            center = center
+        )
 
         rotate(degrees = rotationDegrees, pivot = center) {
             options.forEachIndexed { index, option ->
@@ -480,11 +529,11 @@ private fun SpinWheelCanvas(
                 // Draw radial label text along slice bisector
                 val midAngleDeg = startAngle + sweep / 2f
                 val midAngleRad = Math.toRadians(midAngleDeg.toDouble())
-                val textRadius = radius * 0.62f
+                val textRadius = radius * 0.63f
                 val tx = center.x + (textRadius * cos(midAngleRad)).toFloat()
                 val ty = center.y + (textRadius * sin(midAngleRad)).toFloat()
 
-                labelPaint.textSize = (radius * 0.105f).coerceIn(24f, 36f)
+                labelPaint.textSize = (radius * 0.105f).coerceIn(22f, 34f)
                 val shortLabel = if (option.title.length > 14) {
                     option.title.take(13) + "…"
                 } else {
@@ -501,6 +550,19 @@ private fun SpinWheelCanvas(
                 )
                 drawContext.canvas.nativeCanvas.restore()
             }
+
+            // Rim pegs at each slice boundary
+            options.indices.forEach { index ->
+                val angleRad = Math.toRadians((index * sweep).toDouble())
+                val pegRadius = radius - 3f
+                val px = center.x + (pegRadius * cos(angleRad)).toFloat()
+                val py = center.y + (pegRadius * sin(angleRad)).toFloat()
+                drawCircle(
+                    color = borderColor,
+                    radius = 5.5f,
+                    center = Offset(px, py)
+                )
+            }
         }
 
         // Outer ring
@@ -513,13 +575,13 @@ private fun SpinWheelCanvas(
 
         // Top pointer triangle
         val pointerPath = Path().apply {
-            moveTo(center.x, topLeft.y + 16f)
-            lineTo(center.x - 18f, topLeft.y - 14f)
-            lineTo(center.x + 18f, topLeft.y - 14f)
+            moveTo(center.x, topLeft.y + 18f)
+            lineTo(center.x - 19f, topLeft.y - 14f)
+            lineTo(center.x + 19f, topLeft.y - 14f)
             close()
         }
         drawPath(path = pointerPath, color = pointerColor)
-        drawCircle(color = Color(borderColor.toArgb()), radius = 4f, center = Offset(center.x, topLeft.y - 4f))
+        drawCircle(color = Color(borderColor.toArgb()), radius = 4.5f, center = Offset(center.x, topLeft.y - 4f))
     }
 }
 
@@ -557,8 +619,11 @@ private fun AddWheelOptionSheet(
                 label = { Text("Idea Name") },
                 placeholder = {
                     Text(
-                        if (wheelType == WheelType.DINNER) "e.g., Crispy Nacho Night"
-                        else "e.g., Creek Stone Skipping"
+                        when (wheelType) {
+                            WheelType.DINNER -> "e.g., Crispy Nacho Night"
+                            WheelType.FAMILY_NIGHT -> "e.g., Cozy Blanket Fort & Movie"
+                            WheelType.ADVENTURE -> "e.g., Creek Stone Skipping"
+                        }
                     )
                 },
                 singleLine = true,

@@ -1,7 +1,11 @@
 package com.example.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,15 +23,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +82,21 @@ private enum class QuestFilter(val label: String) {
     COMPLETED("Done")
 }
 
+private data class QuickQuestPreset(
+    val title: String,
+    val category: QuestCategory,
+    val rewardEmbers: Long
+)
+
+private val QuickQuestPresets = listOf(
+    QuickQuestPreset("Tidy playroom", QuestCategory.CHORES, 25L),
+    QuickQuestPreset("15-min reading", QuestCategory.LEARNING, 25L),
+    QuickQuestPreset("Walk the dog", QuestCategory.MORNING, 30L),
+    QuickQuestPreset("Set the table", QuestCategory.CHORES, 20L),
+    QuickQuestPreset("Kind note to someone", QuestCategory.KINDNESS, 35L),
+    QuickQuestPreset("Brush & PJ prep", QuestCategory.EVENING, 20L)
+)
+
 @Composable
 fun QuestsScreen(
     family: FamilyHub,
@@ -90,8 +114,17 @@ fun QuestsScreen(
 
     val openCount = remember(quests) { quests.count { QuestStatus.fromRaw(it.status) == QuestStatus.OPEN } }
     val completedCount = remember(quests) { quests.count { QuestStatus.fromRaw(it.status) == QuestStatus.COMPLETED } }
-    val progress = remember(quests.size, completedCount) {
+    val rawProgress = remember(quests.size, completedCount) {
         if (quests.isEmpty()) 0f else completedCount.toFloat() / quests.size.toFloat()
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "questProgress"
+    )
+
+    val sortedMembers = remember(members) {
+        members.sortedByDescending { it.embers }
     }
 
     val filteredQuests = remember(quests, selectedFilter) {
@@ -128,41 +161,91 @@ fun QuestsScreen(
                     openCount = openCount,
                     completedCount = completedCount,
                     totalQuestsCompleted = family.hearthStreak,
-                    progress = progress
+                    progress = animatedProgress
                 )
             }
 
-            if (members.isNotEmpty()) {
+            if (sortedMembers.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Family Embers",
+                            text = "Ember Leaderboard",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(members, key = { it.uid }) { member ->
+                            itemsIndexed(sortedMembers, key = { _, m -> m.uid }) { index, member ->
+                                val isLeader = index == 0 && member.embers > 0L
+                                val isMe = member.displayName.equals(currentMemberName, ignoreCase = true)
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surface,
+                                    color = if (isLeader) {
+                                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
                                     shape = MaterialTheme.shapes.medium,
-                                    tonalElevation = 1.dp
+                                    tonalElevation = 1.dp,
+                                    modifier = if (isMe) {
+                                        Modifier.border(
+                                            width = 1.5.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                            shape = MaterialTheme.shapes.medium
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        MemberAvatarBadge(
-                                            name = member.displayName,
-                                            colorToken = HearthColorToken.fromRaw(member.avatarColor),
-                                            size = 32.dp
-                                        )
-                                        Column {
-                                            Text(
-                                                text = member.displayName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                        Box(contentAlignment = Alignment.BottomEnd) {
+                                            MemberAvatarBadge(
+                                                name = member.displayName,
+                                                colorToken = HearthColorToken.fromRaw(member.avatarColor),
+                                                size = 34.dp
                                             )
+                                            Surface(
+                                                color = if (isLeader) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                },
+                                                shape = CircleShape
+                                            ) {
+                                                Text(
+                                                    text = "#${index + 1}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isLeader) {
+                                                        MaterialTheme.colorScheme.onPrimary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        Column {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = member.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (isLeader) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.EmojiEvents,
+                                                        contentDescription = "Top Ember earner",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            }
                                             Text(
                                                 text = "${member.embers} Embers",
                                                 style = MaterialTheme.typography.labelSmall,
@@ -172,6 +255,51 @@ fun QuestsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "1-Tap Quick Quests",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(QuickQuestPresets, key = { it.title }) { preset ->
+                            AssistChip(
+                                onClick = {
+                                    onAddQuest(
+                                        preset.title,
+                                        preset.category,
+                                        preset.rewardEmbers,
+                                        "Anyone",
+                                        null
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("${preset.title} (+${preset.rewardEmbers})") },
+                                modifier = Modifier.testTag("quick_quest_${preset.title.lowercase().replace(' ', '_')}")
+                            )
                         }
                     }
                 }
@@ -203,7 +331,7 @@ fun QuestsScreen(
                         } else {
                             "All clear for today!"
                         },
-                        subtitle = "Tap + New Quest to add a morning habit, chore, or kindness mission for your family."
+                        subtitle = "Tap a 1-tap preset above or + New Quest to add a morning habit, chore, or kindness mission."
                     )
                 }
             } else {
@@ -262,14 +390,18 @@ private fun QuestProgressHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Daily Family Quests",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = if (openCount == 0) "Every quest completed!" else "$openCount open • $completedCount done",
+                            text = if (openCount == 0 && completedCount > 0) {
+                                "Every quest completed — great teamwork!"
+                            } else {
+                                "$openCount open • $completedCount done"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -285,7 +417,7 @@ private fun QuestProgressHeroCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = null,
+                                contentDescription = "Total family quests completed",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -462,6 +594,19 @@ private fun AddQuestBottomSheet(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(QuickQuestPresets, key = { it.title }) { preset ->
+                    AssistChip(
+                        onClick = {
+                            title = preset.title
+                            category = preset.category
+                            rewardEmbers = preset.rewardEmbers
+                        },
+                        label = { Text(preset.title) }
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = title,

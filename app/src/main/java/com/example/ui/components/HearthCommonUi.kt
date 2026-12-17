@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +80,7 @@ fun MemberAvatarBadge(
 @Composable
 fun HearthTopHeader(
     family: FamilyHub,
+    members: List<FamilyMember>,
     currentMember: FamilyMember?,
     onCopyCode: (String) -> Unit,
     onOpenFamilySheet: () -> Unit,
@@ -91,7 +94,7 @@ fun HearthTopHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -121,7 +124,7 @@ fun HearthTopHeader(
                             .testTag("copy_invite_code_chip")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -129,10 +132,10 @@ fun HearthTopHeader(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = "Copy family invite code",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "Code: ${family.inviteCode}",
+                                text = family.inviteCode,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -144,7 +147,7 @@ fun HearthTopHeader(
                         shape = MaterialTheme.shapes.small
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -164,15 +167,43 @@ fun HearthTopHeader(
                 }
             }
 
-            IconButton(
-                onClick = onOpenFamilySheet,
-                modifier = Modifier.testTag("open_family_sheet_button")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                MemberAvatarBadge(
-                    name = currentMember?.displayName ?: family.name,
-                    colorToken = HearthColorToken.fromRaw(currentMember?.avatarColor),
-                    size = 40.dp
-                )
+                // Overlapping family avatar cluster
+                val previewMembers = members.take(3)
+                if (previewMembers.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .minimumInteractiveComponentSize()
+                            .clickable(onClick = onOpenFamilySheet)
+                    ) {
+                        previewMembers.forEachIndexed { idx, m ->
+                            MemberAvatarBadge(
+                                name = m.displayName,
+                                colorToken = HearthColorToken.fromRaw(m.avatarColor),
+                                size = 30.dp,
+                                modifier = Modifier
+                                    .offset(x = (idx * 18).dp)
+                                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width((previewMembers.size * 18 + 14).dp))
+                    }
+                } else {
+                    IconButton(
+                        onClick = onOpenFamilySheet,
+                        modifier = Modifier.testTag("open_family_sheet_button")
+                    ) {
+                        MemberAvatarBadge(
+                            name = currentMember?.displayName ?: family.name,
+                            colorToken = HearthColorToken.fromRaw(currentMember?.avatarColor),
+                            size = 40.dp
+                        )
+                    }
+                }
             }
         }
     }

@@ -60,7 +60,9 @@ service cloud.firestore {
              data.inviteCode.matches('^[A-Z0-9]+$') &&
              data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              isValidMemberUids(data.memberUids) &&
-             data.hearthStreak is int && data.hearthStreak >= 0 && data.hearthStreak <= 1000000;
+             data.hearthStreak is int && data.hearthStreak >= 0 && data.hearthStreak <= 1000000 &&
+             (!('pinnedPickTitle' in data) || (data.pinnedPickTitle is string && data.pinnedPickTitle.size() >= 1 && data.pinnedPickTitle.size() <= 80)) &&
+             (!('pinnedPickWheel' in data) || data.pinnedPickWheel in ['ADVENTURE', 'DINNER', 'FAMILY_NIGHT']);
     }
 
     function isValidFamilyMember(data) {
@@ -69,6 +71,8 @@ service cloud.firestore {
              data.roleLabel is string && data.roleLabel in ['Parent', 'Kid', 'Grandparent', 'Explorer'] &&
              data.avatarColor is string && isValidColorToken(data.avatarColor) &&
              data.embers is int && data.embers >= 0 && data.embers <= 10000000 &&
+             (!('moodTag' in data) || data.moodTag in ['SUNNY', 'COZY', 'ENERGIZED', 'SLEEPY', 'GRATEFUL', 'CREATIVE']) &&
+             (!('moodNote' in data) || (data.moodNote is string && data.moodNote.size() <= 80)) &&
              isValidMemberUids(data.memberUids);
     }
 
@@ -98,12 +102,34 @@ service cloud.firestore {
     }
 
     function isValidWheelOption(data) {
-      return data.wheelType is string && data.wheelType in ['ADVENTURE', 'DINNER'] &&
+      return data.wheelType is string && data.wheelType in ['ADVENTURE', 'DINNER', 'FAMILY_NIGHT'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
              data.subtitle is string && data.subtitle.size() <= 120 &&
              data.colorToken is string && isValidColorToken(data.colorToken) &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
              data.winCount is int && data.winCount >= 0 && data.winCount <= 100000 &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    function isValidFamilyReward(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() <= 140 &&
+             data.costEmbers is int && data.costEmbers >= 10 && data.costEmbers <= 1000 &&
+             data.iconTag is string && data.iconTag in ['MOVIE', 'TREAT', 'OUTING', 'PRIVILEGE', 'GAME'] &&
+             data.redeemedCount is int && data.redeemedCount >= 0 && data.redeemedCount <= 100000 &&
+             (!('lastRedeemedByName' in data) || (data.lastRedeemedByName is string && data.lastRedeemedByName.size() >= 1 && data.lastRedeemedByName.size() <= 60)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidMemberUids(data.memberUids);
+    }
+
+    function isValidFamilyShoutout(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+             data.fromColor is string && isValidColorToken(data.fromColor) &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 200 &&
+             data.bonusEmbers is int && data.bonusEmbers >= 5 && data.bonusEmbers <= 50 &&
              isValidMemberUids(data.memberUids);
     }
 
@@ -136,9 +162,7 @@ service cloud.firestore {
     }
 
     match /families/{familyId} {
-      // List strictly scoped to families where caller is a member (no PII stored on FamilyHub)
       allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
-      // Direct invite-code lookup allowed for signed-in users knowing exact code
       allow get: if isSignedIn() && isValidId(familyId);
 
       allow create: if isSignedIn() &&
@@ -148,7 +172,7 @@ service cloud.firestore {
                        incoming().memberUids.size() == 1 &&
                        request.auth.uid in incoming().memberUids &&
                        incoming().keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberUids', 'hearthStreak', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'hearthStreak', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'hearthStreak', 'pinnedPickTitle', 'pinnedPickWheel', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidFamilyHub(incoming());
@@ -161,12 +185,10 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        (
-                         // Action: Member renames family or increments hearth streak
                          (
                            request.auth.uid in existing().memberUids &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hearthStreak', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hearthStreak', 'pinnedPickTitle', 'pinnedPickWheel', 'updatedAt'])
                          ) ||
-                         // Action: New member joins via exact invite code (can only append self)
                          (
                            !(request.auth.uid in existing().memberUids) &&
                            incoming().memberUids.hasAll(existing().memberUids) &&
@@ -174,7 +196,6 @@ service cloud.firestore {
                            request.auth.uid in incoming().memberUids &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
                          ) ||
-                         // Action: Non-owner leaves family (can only remove self)
                          (
                            request.auth.uid in existing().memberUids &&
                            request.auth.uid != existing().ownerId &&
@@ -198,7 +219,7 @@ service cloud.firestore {
                          incoming().uid == request.auth.uid &&
                          request.auth.uid in incoming().memberUids &&
                          incoming().keys().hasAll(['uid', 'displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['uid', 'displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'displayName', 'roleLabel', 'avatarColor', 'embers', 'moodTag', 'moodNote', 'memberUids', 'createdAt', 'updatedAt']) &&
                          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          isValidFamilyMember(incoming()) &&
@@ -213,18 +234,15 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          (
-                           // Action: Member edits own profile or embers
                            (
                              request.auth.uid == memberId &&
                              request.auth.uid in existing().memberUids &&
-                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'avatarColor', 'embers', 'memberUids', 'updatedAt'])
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'avatarColor', 'embers', 'moodTag', 'moodNote', 'memberUids', 'updatedAt'])
                            ) ||
-                           // Action: Family member awards embers to a teammate
                            (
                              request.auth.uid in existing().memberUids &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['embers', 'updatedAt'])
                            ) ||
-                           // Action: Sync denormalized memberUids with parent FamilyHub
                            (
                              isFamilyMember(familyId) &&
                              incoming().memberUids == getFamilyData(familyId).memberUids &&
@@ -264,7 +282,6 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          (
-                           // Action: Complete an OPEN quest (COMPLETED is terminal)
                            (
                              existing().status == 'OPEN' &&
                              incoming().status == 'COMPLETED' &&
@@ -272,14 +289,12 @@ service cloud.firestore {
                              incoming().completedByUid == request.auth.uid &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedByUid', 'completedByName', 'updatedAt'])
                            ) ||
-                           // Action: Edit an OPEN quest
                            (
                              existing().status == 'OPEN' &&
                              incoming().status == 'OPEN' &&
                              request.auth.uid in existing().memberUids &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'rewardEmbers', 'assignedToName', 'assignedToUid', 'updatedAt'])
                            ) ||
-                           // Action: Sync denormalized memberUids with parent FamilyHub
                            (
                              isFamilyMember(familyId) &&
                              incoming().memberUids == getFamilyData(familyId).memberUids &&
@@ -317,17 +332,14 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          (
-                           // Action: Heart / toggle reaction by a family member
                            (
                              request.auth.uid in existing().memberUids &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['heartsCount', 'likedByUids', 'updatedAt'])
                            ) ||
-                           // Action: Author edits note text or tag
                            (
                              request.auth.uid == existing().authorUid &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['message', 'tag', 'updatedAt'])
                            ) ||
-                           // Action: Sync denormalized memberUids with parent FamilyHub
                            (
                              isFamilyMember(familyId) &&
                              incoming().memberUids == getFamilyData(familyId).memberUids &&
@@ -368,18 +380,15 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          (
-                           // Action: Record spin win (+1)
                            (
                              request.auth.uid in existing().memberUids &&
                              incoming().winCount == existing().winCount + 1 &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['winCount', 'updatedAt'])
                            ) ||
-                           // Action: Edit slice label/subtitle/color
                            (
                              request.auth.uid in existing().memberUids &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'colorToken', 'updatedAt'])
                            ) ||
-                           // Action: Sync denormalized memberUids with parent FamilyHub
                            (
                              isFamilyMember(familyId) &&
                              incoming().memberUids == getFamilyData(familyId).memberUids &&
@@ -388,6 +397,85 @@ service cloud.firestore {
                          );
 
         allow delete: if isSignedIn() && isValidId(familyId) && isValidId(optionId) && request.auth.uid in resource.data.memberUids;
+      }
+
+      match /rewards/{rewardId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(rewardId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(rewardId) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().redeemedCount == 0 &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['title', 'description', 'costEmbers', 'iconTag', 'redeemedCount', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'description', 'costEmbers', 'iconTag', 'redeemedCount', 'lastRedeemedByName', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFamilyReward(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(rewardId) &&
+                         isValidFamilyReward(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().redeemedCount == existing().redeemedCount + 1 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['redeemedCount', 'lastRedeemedByName', 'updatedAt'])
+                           ) ||
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'costEmbers', 'iconTag', 'updatedAt'])
+                           ) ||
+                           (
+                             isFamilyMember(familyId) &&
+                             incoming().memberUids == getFamilyData(familyId).memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(rewardId) && request.auth.uid in resource.data.memberUids;
+      }
+
+      match /shoutouts/{shoutoutId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(shoutoutId) && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(shoutoutId) &&
+                         incoming().fromUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['fromUid', 'fromName', 'fromColor', 'toUid', 'toName', 'message', 'bonusEmbers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['fromUid', 'fromName', 'fromColor', 'toUid', 'toName', 'message', 'bonusEmbers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFamilyShoutout(incoming()) &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(shoutoutId) &&
+                         isValidFamilyShoutout(incoming()) &&
+                         incoming().fromUid == existing().fromUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isFamilyMember(familyId) &&
+                         incoming().memberUids == getFamilyData(familyId).memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(shoutoutId) &&
+                         (request.auth.uid == resource.data.fromUid || (isFamilyMember(familyId) && getFamilyData(familyId).ownerId == request.auth.uid));
       }
     }
   }

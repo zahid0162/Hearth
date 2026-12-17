@@ -6,13 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.DailyQuest
 import com.example.data.FamilyHub
 import com.example.data.FamilyMember
+import com.example.data.FamilyReward
 import com.example.data.FamilyRole
+import com.example.data.FamilyShoutout
 import com.example.data.HearthColorToken
 import com.example.data.HearthRepository
 import com.example.data.MemoryNote
 import com.example.data.MemoryTag
+import com.example.data.MoodTag
 import com.example.data.QuestCategory
-import com.example.data.QuestStatus
+import com.example.data.RewardIconTag
 import com.example.data.UserProfile
 import com.example.data.WheelOption
 import com.example.data.WheelType
@@ -40,6 +43,7 @@ sealed interface UiState<out T> {
 }
 
 enum class HearthTab {
+    HOME,
     QUESTS,
     MEMORY_JAR,
     SPIN_WHEELS
@@ -52,7 +56,9 @@ data class HearthDashboardData(
     val members: List<FamilyMember>,
     val quests: List<DailyQuest>,
     val memories: List<MemoryNote>,
-    val wheelOptions: List<WheelOption>
+    val wheelOptions: List<WheelOption>,
+    val rewards: List<FamilyReward>,
+    val shoutouts: List<FamilyShoutout>
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,7 +68,7 @@ class HearthViewModel(
     private val defaultDisplayName: String
 ) : ViewModel() {
 
-    private val _activeTab = MutableStateFlow(HearthTab.QUESTS)
+    private val _activeTab = MutableStateFlow(HearthTab.HOME)
     val activeTab: StateFlow<HearthTab> = _activeTab.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
@@ -111,11 +117,13 @@ class HearthViewModel(
                         members = emptyList(),
                         quests = emptyList(),
                         memories = emptyList(),
-                        wheelOptions = emptyList()
+                        wheelOptions = emptyList(),
+                        rewards = emptyList(),
+                        shoutouts = emptyList()
                     )
                 )
             } else {
-                combine(
+                val baseStreams = combine(
                     repository.observeFamily(activeId, currentUserId),
                     repository.observeMembers(activeId, currentUserId),
                     repository.observeQuests(activeId, currentUserId),
@@ -129,8 +137,17 @@ class HearthViewModel(
                         members = members,
                         quests = quests,
                         memories = memories,
-                        wheelOptions = wheelOptions
+                        wheelOptions = wheelOptions,
+                        rewards = emptyList(),
+                        shoutouts = emptyList()
                     )
+                }
+                combine(
+                    baseStreams,
+                    repository.observeRewards(activeId, currentUserId),
+                    repository.observeShoutouts(activeId, currentUserId)
+                ) { base, rewards, shoutouts ->
+                    base.copy(rewards = rewards, shoutouts = shoutouts)
                 }
             }
         }
@@ -145,7 +162,6 @@ class HearthViewModel(
         viewModelScope.launch {
             repository.ensureUserProfile(defaultDisplayName)
         }
-        // Automatically propagate new family members onto shared subcollection items
         viewModelScope.launch {
             dashboardState.collect { state ->
                 val data = (state as? UiState.Success)?.data ?: return@collect
@@ -154,7 +170,9 @@ class HearthViewModel(
                     val hasMismatch = data.members.any { it.memberUids != family.memberUids } ||
                         data.quests.any { it.memberUids != family.memberUids } ||
                         data.memories.any { it.memberUids != family.memberUids } ||
-                        data.wheelOptions.any { it.memberUids != family.memberUids }
+                        data.wheelOptions.any { it.memberUids != family.memberUids } ||
+                        data.rewards.any { it.memberUids != family.memberUids } ||
+                        data.shoutouts.any { it.memberUids != family.memberUids }
                     if (hasMismatch) {
                         repository.syncMemberUidsIfNeeded(
                             familyId = family.id,
@@ -162,7 +180,9 @@ class HearthViewModel(
                             members = data.members,
                             quests = data.quests,
                             memories = data.memories,
-                            wheelOptions = data.wheelOptions
+                            wheelOptions = data.wheelOptions,
+                            rewards = data.rewards,
+                            shoutouts = data.shoutouts
                         )
                     }
                 }
@@ -226,6 +246,90 @@ class HearthViewModel(
         }
     }
 
+    fun updateMood(familyId: String, moodTag: MoodTag, moodNote: String) {
+        viewModelScope.launch {
+            repository.updateMyMood(familyId, moodTag, moodNote).onSuccess {
+                _statusBanner.value = "Updated your Hearth vibe to ${moodTag.label}!"
+            }.onFailure {
+                _statusBanner.value = it.message ?: "Could not update mood."
+            }
+        }
+    }
+
+    fun sendShoutout(
+        family: FamilyHub,
+        fromName: String,
+        fromColor: HearthColorToken,
+        toMember: FamilyMember,
+        message: String,
+        bonusEmbers: Long
+    ) {
+        viewModelScope.launch {
+            repository.sendShoutout(
+                familyId = family.id,
+                fromName = fromName,
+                fromColor = fromColor,
+                toMember = toMember,
+                message = message,
+                bonusEmbers = bonusEmbers,
+                memberUids = family.memberUids
+            ).onSuccess {
+                _statusBanner.value = "Sent +$bonusEmbers Embers & kudos to ${toMember.displayName}!"
+            }.onFailure {
+                _statusBanner.value = it.message ?: "Could not send shoutout."
+            }
+        }
+    }
+
+    fun deleteShoutout(familyId: String, shoutoutId: String) {
+        viewModelScope.launch {
+            repository.deleteShoutout(familyId, shoutoutId).onFailure {
+                _statusBanner.value = it.message ?: "Could not remove shoutout."
+            }
+        }
+    }
+
+    fun addReward(
+        family: FamilyHub,
+        title: String,
+        description: String,
+        costEmbers: Long,
+        iconTag: RewardIconTag
+    ) {
+        viewModelScope.launch {
+            repository.addReward(
+                familyId = family.id,
+                title = title,
+                description = description,
+                costEmbers = costEmbers,
+                iconTag = iconTag,
+                memberUids = family.memberUids
+            ).onSuccess {
+                _statusBanner.value = "Added \"$title\" to the Family Treat Shop!"
+            }.onFailure {
+                _statusBanner.value = it.message ?: "Could not add reward."
+            }
+        }
+    }
+
+    fun redeemReward(familyId: String, reward: FamilyReward, member: FamilyMember) {
+        viewModelScope.launch {
+            repository.redeemReward(familyId, reward, member).onSuccess {
+                _statusBanner.value = "${member.displayName} claimed \"${reward.title}\"!"
+            }.onFailure {
+                _statusBanner.value = it.message ?: "Could not redeem reward."
+            }
+        }
+    }
+
+    fun deleteReward(familyId: String, rewardId: String) {
+        viewModelScope.launch {
+            repository.deleteReward(familyId, rewardId).onFailure {
+                _statusBanner.value = it.message ?: "Could not remove reward."
+            }
+        }
+    }
+
     fun addQuest(
         family: FamilyHub,
         title: String,
@@ -252,7 +356,7 @@ class HearthViewModel(
     fun completeQuest(familyId: String, quest: DailyQuest, completerName: String) {
         viewModelScope.launch {
             repository.completeQuest(familyId, quest, completerName).onSuccess {
-                _statusBanner.value = "+${quest.rewardEmbers} Embers earned for completing \"${quest.title}\"!"
+                _statusBanner.value = "+${quest.rewardEmbers} Embers earned for \"${quest.title}\"!"
             }.onFailure {
                 _statusBanner.value = it.message ?: "Could not complete quest."
             }
@@ -301,7 +405,7 @@ class HearthViewModel(
                 authorColor = authorColor,
                 memberUids = family.memberUids
             ).onSuccess {
-                _statusBanner.value = "Added note to the Memory Jar!"
+                _statusBanner.value = "Tucked note into the Memory Jar!"
             }.onFailure {
                 _statusBanner.value = it.message ?: "Could not drop note into jar."
             }
@@ -357,9 +461,9 @@ class HearthViewModel(
         }
     }
 
-    fun recordWheelWin(familyId: String, optionId: String) {
+    fun recordWheelWin(familyId: String, option: WheelOption) {
         viewModelScope.launch {
-            repository.recordWheelWin(familyId, optionId).onFailure {
+            repository.recordWheelWin(familyId, option).onFailure {
                 _statusBanner.value = it.message ?: "Could not record wheel spin."
             }
         }

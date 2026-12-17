@@ -13,8 +13,6 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -140,6 +138,32 @@ class HearthRepository(
             .logFirestoreErrors(userId, OperationType.LIST, path)
     }
 
+    fun observeRewards(familyId: String, userId: String): Flow<List<FamilyReward>> {
+        if (familyId.isBlank() || userId.isBlank()) return flowOf(emptyList())
+        val path = "families/$familyId/rewards"
+        return db.collection("families").document(familyId).collection("rewards")
+            .whereArrayContains("memberUids", userId)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(FamilyReward::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedBy { it.costEmbers }
+            }
+            .logFirestoreErrors(userId, OperationType.LIST, path)
+    }
+
+    fun observeShoutouts(familyId: String, userId: String): Flow<List<FamilyShoutout>> {
+        if (familyId.isBlank() || userId.isBlank()) return flowOf(emptyList())
+        val path = "families/$familyId/shoutouts"
+        return db.collection("families").document(familyId).collection("shoutouts")
+            .whereArrayContains("memberUids", userId)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(FamilyShoutout::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+            .logFirestoreErrors(userId, OperationType.LIST, path)
+    }
+
     suspend fun ensureUserProfile(defaultName: String): Result<UserProfile> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
@@ -219,7 +243,9 @@ class HearthRepository(
                     "displayName" to cleanMember,
                     "roleLabel" to role.label,
                     "avatarColor" to avatarColor.name,
-                    "embers" to 0L,
+                    "embers" to 50L,
+                    "moodTag" to MoodTag.SUNNY.name,
+                    "moodNote" to "Lit our family Hearth!",
                     "memberUids" to listOf(uid),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -298,7 +324,9 @@ class HearthRepository(
                         "displayName" to cleanMember,
                         "roleLabel" to role.label,
                         "avatarColor" to avatarColor.name,
-                        "embers" to 0L,
+                        "embers" to 50L,
+                        "moodTag" to MoodTag.SUNNY.name,
+                        "moodNote" to "Joined the Hearth!",
                         "memberUids" to updatedMembers,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -358,15 +386,21 @@ class HearthRepository(
         }
     }
 
-    suspend fun clearActiveFamilyForOnboarding(): Result<Unit> {
-        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+    suspend fun updateMyMood(
+        familyId: String,
+        moodTag: MoodTag,
+        moodNote: String
+    ): Result<Unit> {
+        var path = "families/$familyId/members"
         return try {
             val uid = requireUserId()
-            val userRef = db.collection("users").document(uid)
-            path = userRef.path
-            userRef.update(
+            val cleanNote = moodNote.trim().take(80)
+            val memberRef = db.collection("families").document(familyId).collection("members").document(uid)
+            path = memberRef.path
+            memberRef.update(
                 mapOf(
-                    "activeFamilyId" to FieldValue.delete(),
+                    "moodTag" to moodTag.name,
+                    "moodNote" to cleanNote,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -375,6 +409,171 @@ class HearthRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendShoutout(
+        familyId: String,
+        fromName: String,
+        fromColor: HearthColorToken,
+        toMember: FamilyMember,
+        message: String,
+        bonusEmbers: Long,
+        memberUids: List<String>
+    ): Result<Unit> {
+        var path = "families/$familyId/shoutouts"
+        return try {
+            val uid = requireUserId()
+            val cleanMessage = message.trim().take(200)
+            require(cleanMessage.isNotEmpty()) { "Write a quick shoutout message first." }
+            val clampedBonus = bonusEmbers.coerceIn(5L, 50L)
+
+            val docRef = db.collection("families").document(familyId).collection("shoutouts").document()
+            path = docRef.path
+            docRef.set(
+                mapOf(
+                    "fromUid" to uid,
+                    "fromName" to fromName.trim().ifBlank { "Family Member" }.take(60),
+                    "fromColor" to fromColor.name,
+                    "toUid" to toMember.uid,
+                    "toName" to toMember.displayName.take(60),
+                    "message" to cleanMessage,
+                    "bonusEmbers" to clampedBonus,
+                    "memberUids" to memberUids.ifEmpty { listOf(uid) }.take(12),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            val targetMemberRef = db.collection("families").document(familyId)
+                .collection("members").document(toMember.uid)
+            path = targetMemberRef.path
+            targetMemberRef.update(
+                mapOf(
+                    "embers" to FieldValue.increment(clampedBonus),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteShoutout(familyId: String, shoutoutId: String): Result<Unit> {
+        val path = "families/$familyId/shoutouts/$shoutoutId"
+        return try {
+            requireUserId()
+            require(shoutoutId.isNotBlank()) { "Shoutout ID missing." }
+            db.collection("families").document(familyId).collection("shoutouts").document(shoutoutId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addReward(
+        familyId: String,
+        title: String,
+        description: String,
+        costEmbers: Long,
+        iconTag: RewardIconTag,
+        memberUids: List<String>
+    ): Result<Unit> {
+        var path = "families/$familyId/rewards"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(80)
+            require(cleanTitle.isNotEmpty()) { "Reward title cannot be empty." }
+            val cleanDesc = description.trim().take(140)
+            val clampedCost = costEmbers.coerceIn(10L, 1000L)
+            val docRef = db.collection("families").document(familyId).collection("rewards").document()
+            path = docRef.path
+
+            docRef.set(
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to cleanDesc,
+                    "costEmbers" to clampedCost,
+                    "iconTag" to iconTag.name,
+                    "redeemedCount" to 0L,
+                    "createdByUid" to uid,
+                    "memberUids" to memberUids.ifEmpty { listOf(uid) }.take(12),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemReward(
+        familyId: String,
+        reward: FamilyReward,
+        member: FamilyMember
+    ): Result<Unit> {
+        var path = "families/$familyId/rewards/${reward.id}"
+        return try {
+            val uid = requireUserId()
+            require(reward.id.isNotBlank()) { "Reward ID missing." }
+            require(member.embers >= reward.costEmbers) {
+                "Need ${reward.costEmbers - member.embers} more Embers to claim this treat!"
+            }
+
+            val rewardRef = db.collection("families").document(familyId).collection("rewards").document(reward.id)
+            path = rewardRef.path
+            rewardRef.update(
+                mapOf(
+                    "redeemedCount" to FieldValue.increment(1L),
+                    "lastRedeemedByName" to member.displayName.take(60),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            val memberRef = db.collection("families").document(familyId).collection("members").document(uid)
+            path = memberRef.path
+            memberRef.update(
+                mapOf(
+                    "embers" to FieldValue.increment(-reward.costEmbers),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReward(familyId: String, rewardId: String): Result<Unit> {
+        val path = "families/$familyId/rewards/$rewardId"
+        return try {
+            requireUserId()
+            require(rewardId.isNotBlank()) { "Reward ID missing." }
+            db.collection("families").document(familyId).collection("rewards").document(rewardId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -398,18 +597,18 @@ class HearthRepository(
             val docRef = db.collection("families").document(familyId).collection("quests").document()
             path = docRef.path
 
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any>(
                 "title" to cleanTitle,
                 "category" to category.name,
                 "rewardEmbers" to clampedEmbers,
                 "assignedToName" to cleanAssignee,
-                "assignedToUid" to assignedToUid?.takeIf { it.isNotBlank() },
                 "status" to QuestStatus.OPEN.name,
                 "createdByUid" to uid,
                 "memberUids" to memberUids.ifEmpty { listOf(uid) }.take(12),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null } as Map<String, Any>
+            )
+            assignedToUid?.takeIf { it.isNotBlank() }?.let { payload["assignedToUid"] = it }
 
             docRef.set(payload).await()
             Result.success(Unit)
@@ -616,18 +815,31 @@ class HearthRepository(
         }
     }
 
-    suspend fun recordWheelWin(familyId: String, optionId: String): Result<Unit> {
-        val path = "families/$familyId/wheelOptions/$optionId"
+    suspend fun recordWheelWin(
+        familyId: String,
+        option: WheelOption
+    ): Result<Unit> {
+        var path = "families/$familyId/wheelOptions/${option.id}"
         return try {
             requireUserId()
-            require(optionId.isNotBlank()) { "Option ID missing." }
-            db.collection("families").document(familyId).collection("wheelOptions").document(optionId)
+            require(option.id.isNotBlank()) { "Option ID missing." }
+            db.collection("families").document(familyId).collection("wheelOptions").document(option.id)
                 .update(
                     mapOf(
                         "winCount" to FieldValue.increment(1L),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+
+            val familyRef = db.collection("families").document(familyId)
+            path = familyRef.path
+            familyRef.update(
+                mapOf(
+                    "pinnedPickTitle" to option.title.take(80),
+                    "pinnedPickWheel" to WheelType.fromRaw(option.wheelType).name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -659,7 +871,9 @@ class HearthRepository(
         members: List<FamilyMember>,
         quests: List<DailyQuest>,
         memories: List<MemoryNote>,
-        wheelOptions: List<WheelOption>
+        wheelOptions: List<WheelOption>,
+        rewards: List<FamilyReward>,
+        shoutouts: List<FamilyShoutout>
     ): Result<Unit> {
         val path = "families/$familyId"
         return try {
@@ -694,6 +908,20 @@ class HearthRepository(
             wheelOptions.filter { it.memberUids != targetMemberUids && it.id.isNotBlank() }.forEach { item ->
                 batch.update(
                     familyRef.collection("wheelOptions").document(item.id),
+                    mapOf("memberUids" to targetMemberUids, "updatedAt" to FieldValue.serverTimestamp())
+                )
+                ops++
+            }
+            rewards.filter { it.memberUids != targetMemberUids && it.id.isNotBlank() }.forEach { item ->
+                batch.update(
+                    familyRef.collection("rewards").document(item.id),
+                    mapOf("memberUids" to targetMemberUids, "updatedAt" to FieldValue.serverTimestamp())
+                )
+                ops++
+            }
+            shoutouts.filter { it.memberUids != targetMemberUids && it.id.isNotBlank() }.forEach { item ->
+                batch.update(
+                    familyRef.collection("shoutouts").document(item.id),
                     mapOf("memberUids" to targetMemberUids, "updatedAt" to FieldValue.serverTimestamp())
                 )
                 ops++
@@ -738,7 +966,8 @@ class HearthRepository(
         val starterQuests = listOf(
             Triple("Make beds & open sunny curtains", QuestCategory.MORNING, 15L),
             Triple("Clear dinner dishes together", QuestCategory.CHORES, 25L),
-            Triple("Leave a kind note in someone's lunch or desk", QuestCategory.KINDNESS, 30L)
+            Triple("Leave a kind note for someone at home", QuestCategory.KINDNESS, 30L),
+            Triple("20 minutes of cozy reading", QuestCategory.LEARNING, 20L)
         )
         starterQuests.forEach { (title, cat, embers) ->
             batch.set(
@@ -776,14 +1005,18 @@ class HearthRepository(
         val starterOptions = listOf(
             Triple(WheelType.ADVENTURE, "Botanical Garden Picnic" to "Pack sandwiches & sketchbooks", HearthColorToken.SAGE),
             Triple(WheelType.ADVENTURE, "Bike Trail & Ice Cream" to "Easy loop plus sprinkles", HearthColorToken.TERRACOTTA),
-            Triple(WheelType.ADVENTURE, "Blanket Fort Movie Night" to "Popcorn & classic adventure film", HearthColorToken.AMBER),
-            Triple(WheelType.ADVENTURE, "Farmers Market Scavenger" to "Pick 3 colorful veggies together", HearthColorToken.PINE),
             Triple(WheelType.ADVENTURE, "Sunset Park Stargazing" to "Hot cocoa in a thermos", HearthColorToken.PLUM),
+            Triple(WheelType.ADVENTURE, "Farmers Market Hunt" to "Pick 3 colorful fruits together", HearthColorToken.PINE),
+            Triple(WheelType.ADVENTURE, "Museum Treasure Hunt" to "Find the coolest artifact", HearthColorToken.AMBER),
             Triple(WheelType.DINNER, "Build-Your-Own Pizza" to "Crispy dough & custom toppings", HearthColorToken.TERRACOTTA),
             Triple(WheelType.DINNER, "Taco Fiesta Night" to "Warm tortillas & fresh salsa", HearthColorToken.AMBER),
-            Triple(WheelType.DINNER, "Cozy Breakfast for Dinner" to "Fluffy pancakes & berries", HearthColorToken.CORAL),
+            Triple(WheelType.DINNER, "Breakfast for Dinner" to "Fluffy pancakes & berries", HearthColorToken.CORAL),
             Triple(WheelType.DINNER, "Ramen Bowl Bar" to "Soft eggs, scallions & broth", HearthColorToken.SAGE),
-            Triple(WheelType.DINNER, "Pasta & Garlic Bread" to "One-pot simmering marinara", HearthColorToken.OCHRE)
+            Triple(WheelType.DINNER, "Pasta & Garlic Bread" to "One-pot simmering marinara", HearthColorToken.OCHRE),
+            Triple(WheelType.FAMILY_NIGHT, "Board Game Tournament" to "Winner gets the golden spoon", HearthColorToken.PINE),
+            Triple(WheelType.FAMILY_NIGHT, "Living Room Campout" to "Blanket fort & flashlight stories", HearthColorToken.TERRACOTTA),
+            Triple(WheelType.FAMILY_NIGHT, "Classic Movie & Popcorn" to "Double butter & cozy blankets", HearthColorToken.AMBER),
+            Triple(WheelType.FAMILY_NIGHT, "Family Cook-Off" to "Team dessert decorating", HearthColorToken.PLUM)
         )
 
         starterOptions.forEach { (wheelType, labelPair, color) ->
@@ -796,6 +1029,29 @@ class HearthRepository(
                     "colorToken" to color.name,
                     "createdByUid" to uid,
                     "winCount" to 0L,
+                    "memberUids" to memberList,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+
+        val starterRewards = listOf(
+            Triple("Pick Friday Movie + Popcorn", "Full control of the family watchlist", 80L to RewardIconTag.MOVIE),
+            Triple("Sunday Pancake Toppings", "Chocolate chips, berries & whipped cream", 60L to RewardIconTag.TREAT),
+            Triple("Stay Up 30 Min Late", "Extra reading or board game time", 120L to RewardIconTag.PRIVILEGE),
+            Triple("One-Time Chore Swap", "Trade a chore with a parent or sibling", 150L to RewardIconTag.GAME)
+        )
+        starterRewards.forEach { (title, desc, costAndIcon) ->
+            batch.set(
+                familyRef.collection("rewards").document(),
+                mapOf(
+                    "title" to title,
+                    "description" to desc,
+                    "costEmbers" to costAndIcon.first,
+                    "iconTag" to costAndIcon.second.name,
+                    "redeemedCount" to 0L,
+                    "createdByUid" to uid,
                     "memberUids" to memberList,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()

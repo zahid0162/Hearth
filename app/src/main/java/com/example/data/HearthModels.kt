@@ -55,6 +55,33 @@ enum class FamilyRole(val label: String) {
     }
 }
 
+enum class MoodTag(val label: String) {
+    SUNNY("Sunny"),
+    COZY("Cozy"),
+    ENERGIZED("Energized"),
+    SLEEPY("Sleepy"),
+    GRATEFUL("Grateful"),
+    CREATIVE("Creative");
+
+    companion object {
+        fun fromRaw(raw: String?): MoodTag =
+            entries.firstOrNull { it.name == raw } ?: SUNNY
+    }
+}
+
+enum class RewardIconTag(val label: String) {
+    MOVIE("Movie"),
+    TREAT("Treat"),
+    OUTING("Outing"),
+    PRIVILEGE("Pass"),
+    GAME("Game");
+
+    companion object {
+        fun fromRaw(raw: String?): RewardIconTag =
+            entries.firstOrNull { it.name == raw } ?: TREAT
+    }
+}
+
 enum class QuestCategory(val label: String) {
     MORNING("Morning"),
     CHORES("Chores"),
@@ -90,9 +117,10 @@ enum class MemoryTag(val label: String) {
     }
 }
 
-enum class WheelType(val label: String, val headline: String) {
-    ADVENTURE("Weekend Adventure", "Where will Saturday take us?"),
-    DINNER("Dinner Tonight", "What's simmering on the stove?");
+enum class WheelType(val label: String, val shortLabel: String, val headline: String) {
+    ADVENTURE("Weekend Adventure", "Adventure", "Where will Saturday take us?"),
+    DINNER("Dinner Tonight", "Dinner", "What's simmering on the stove?"),
+    FAMILY_NIGHT("Family Night", "Game & Movie", "What brings everyone to the living room?");
 
     companion object {
         fun fromRaw(raw: String?): WheelType =
@@ -122,6 +150,8 @@ data class FamilyHub(
     val ownerId: String = "",
     val memberUids: List<String> = emptyList(),
     val hearthStreak: Long = 0L,
+    val pinnedPickTitle: String? = null,
+    val pinnedPickWheel: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -135,6 +165,8 @@ data class FamilyMember(
     val roleLabel: String = FamilyRole.EXPLORER.label,
     val avatarColor: String = HearthColorToken.TERRACOTTA.name,
     val embers: Long = 0L,
+    val moodTag: String = MoodTag.SUNNY.name,
+    val moodNote: String = "",
     val memberUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -184,6 +216,38 @@ data class WheelOption(
     val colorToken: String = HearthColorToken.TERRACOTTA.name,
     val createdByUid: String = "",
     val winCount: Long = 0L,
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FamilyReward(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val costEmbers: Long = 50L,
+    val iconTag: String = RewardIconTag.TREAT.name,
+    val redeemedCount: Long = 0L,
+    val lastRedeemedByName: String? = null,
+    val createdByUid: String = "",
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FamilyShoutout(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val fromName: String = "",
+    val fromColor: String = HearthColorToken.TERRACOTTA.name,
+    val toUid: String = "",
+    val toName: String = "",
+    val message: String = "",
+    val bonusEmbers: Long = 10L,
     val memberUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

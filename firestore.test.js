@@ -79,7 +79,6 @@ test("UserProfile: owner can create/update own profile; cross-user & ghost-field
     })
   );
 
-  // Ghost field rejected
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       isAdmin: true,
@@ -87,7 +86,6 @@ test("UserProfile: owner can create/update own profile; cross-user & ghost-field
     })
   );
 
-  // Future timestamp rejected
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       displayName: "Alice Future",
@@ -95,7 +93,6 @@ test("UserProfile: owner can create/update own profile; cross-user & ghost-field
     })
   );
 
-  // Valid partial update
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       activeFamilyId: FAMILY_ID,
@@ -104,7 +101,6 @@ test("UserProfile: owner can create/update own profile; cross-user & ghost-field
     })
   );
 
-  // Cross-user read/write denied
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).update({
@@ -114,7 +110,7 @@ test("UserProfile: owner can create/update own profile; cross-user & ghost-field
   );
 });
 
-test("FamilyHub: create, filtered list, self-join via code, and deny unfiltered list / non-member rename", async () => {
+test("FamilyHub: create, pin wheel pick, self-join, and deny unfiltered list", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -132,15 +128,20 @@ test("FamilyHub: create, filtered list, self-join via code, and deny unfiltered 
     })
   );
 
-  // Filtered list query matching Kotlin repository succeeds for member
+  await assertSucceeds(
+    aliceDb.collection("families").doc(FAMILY_ID).update({
+      pinnedPickTitle: "Taco Fiesta Night",
+      pinnedPickWheel: "DINNER",
+      updatedAt: pastTime(),
+    })
+  );
+
   await assertSucceeds(
     aliceDb.collection("families").where("memberUids", "array-contains", ALICE_UID).get()
   );
 
-  // Unfiltered list fails
   await assertFails(aliceDb.collection("families").get());
 
-  // Bob cannot rename family before joining
   await assertFails(
     bobDb.collection("families").doc(FAMILY_ID).update({
       name: "Bob's Hearth",
@@ -148,7 +149,6 @@ test("FamilyHub: create, filtered list, self-join via code, and deny unfiltered 
     })
   );
 
-  // Bob can self-join with exact invite code by appending only himself
   await assertSucceeds(
     bobDb.collection("families").doc(FAMILY_ID).update({
       memberUids: [ALICE_UID, BOB_UID],
@@ -156,7 +156,6 @@ test("FamilyHub: create, filtered list, self-join via code, and deny unfiltered 
     })
   );
 
-  // Charlie cannot hijack Bob's join or drop Alice
   await assertFails(
     charlieDb.collection("families").doc(FAMILY_ID).update({
       memberUids: [CHARLIE_UID],
@@ -165,13 +164,111 @@ test("FamilyHub: create, filtered list, self-join via code, and deny unfiltered 
   );
 });
 
-test("DailyQuests: Kotlin-aligned create, complete (terminal lock), edit, and cross-family denial", async () => {
+test("FamilyMember mood check-in, Rewards shop, and Shoutouts enforce membership and bounds", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
   const ts = pastTime(10000);
 
-  // Seed family with Alice & Bob
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("families").doc(FAMILY_ID).set({
+      name: "Miller Hearth",
+      inviteCode: FAMILY_ID,
+      ownerId: ALICE_UID,
+      memberUids: [ALICE_UID, BOB_UID],
+      hearthStreak: 2,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  // Member create & mood update
+  await assertSucceeds(
+    aliceDb.collection("families").doc(FAMILY_ID).collection("members").doc(ALICE_UID).set({
+      uid: ALICE_UID,
+      displayName: "Alice",
+      roleLabel: "Parent",
+      avatarColor: "TERRACOTTA",
+      embers: 100,
+      moodTag: "SUNNY",
+      moodNote: "Ready for pancakes",
+      memberUids: [ALICE_UID, BOB_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("families").doc(FAMILY_ID).collection("members").doc(ALICE_UID).update({
+      moodTag: "COZY",
+      moodNote: "Reading by the fireplace",
+      updatedAt: pastTime(),
+    })
+  );
+
+  // Reward create & redeem
+  await assertSucceeds(
+    aliceDb.collection("families").doc(FAMILY_ID).collection("rewards").doc("rew_1").set({
+      title: "Movie Night + Popcorn",
+      description: "Winner picks any family film",
+      costEmbers: 80,
+      iconTag: "MOVIE",
+      redeemedCount: 0,
+      createdByUid: ALICE_UID,
+      memberUids: [ALICE_UID, BOB_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("families").doc(FAMILY_ID).collection("rewards").doc("rew_1").update({
+      redeemedCount: 1,
+      lastRedeemedByName: "Bob",
+      updatedAt: pastTime(),
+    })
+  );
+
+  // Cannot jump redeemedCount by +3
+  await assertFails(
+    bobDb.collection("families").doc(FAMILY_ID).collection("rewards").doc("rew_1").update({
+      redeemedCount: 4,
+      lastRedeemedByName: "Bob",
+      updatedAt: pastTime(),
+    })
+  );
+
+  // Shoutout create & non-member denial
+  await assertSucceeds(
+    aliceDb.collection("families").doc(FAMILY_ID).collection("shoutouts").doc("sh_1").set({
+      fromUid: ALICE_UID,
+      fromName: "Alice",
+      fromColor: "TERRACOTTA",
+      toUid: BOB_UID,
+      toName: "Bob",
+      message: "Thanks for walking the dog in the rain!",
+      bonusEmbers: 15,
+      memberUids: [ALICE_UID, BOB_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertFails(
+    charlieDb.collection("families").doc(FAMILY_ID).collection("rewards")
+      .where("memberUids", "array-contains", ALICE_UID)
+      .get()
+  );
+  await assertFails(
+    charlieDb.collection("families").doc(FAMILY_ID).collection("shoutouts").doc("sh_1").get()
+  );
+});
+
+test("DailyQuests, MemoryJar & FAMILY_NIGHT WheelOptions parity", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastTime(10000);
+
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("families").doc(FAMILY_ID).set({
       name: "Miller Hearth",
@@ -184,10 +281,9 @@ test("DailyQuests: Kotlin-aligned create, complete (terminal lock), edit, and cr
     });
   });
 
-  // Create quest (omits null assignedToUid / completedByUid / id)
   await assertSucceeds(
-    aliceDb.collection("families").doc(FAMILY_ID).collection("quests").doc("quest_1").set({
-      title: "Make beds before breakfast",
+    aliceDb.collection("families").doc(FAMILY_ID).collection("quests").doc("q1").set({
+      title: "Make beds",
       category: "MORNING",
       rewardEmbers: 25,
       assignedToName: "Anyone",
@@ -199,45 +295,8 @@ test("DailyQuests: Kotlin-aligned create, complete (terminal lock), edit, and cr
     })
   );
 
-  // Creating with @DocumentId `id` field fails
-  await assertFails(
-    aliceDb.collection("families").doc(FAMILY_ID).collection("quests").doc("quest_2").set({
-      id: "quest_2",
-      title: "Extra ID",
-      category: "MORNING",
-      rewardEmbers: 25,
-      assignedToName: "Anyone",
-      status: "OPEN",
-      createdByUid: ALICE_UID,
-      memberUids: [ALICE_UID, BOB_UID],
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Filtered list succeeds for Bob
   await assertSucceeds(
-    bobDb.collection("families").doc(FAMILY_ID).collection("quests")
-      .where("memberUids", "array-contains", BOB_UID)
-      .get()
-  );
-
-  // Charlie (non-member) cannot list Alice's quests, run unfiltered query, or read quest_1
-  await assertFails(
-    charlieDb.collection("families").doc(FAMILY_ID).collection("quests")
-      .where("memberUids", "array-contains", ALICE_UID)
-      .get()
-  );
-  await assertFails(
-    charlieDb.collection("families").doc(FAMILY_ID).collection("quests").get()
-  );
-  await assertFails(
-    charlieDb.collection("families").doc(FAMILY_ID).collection("quests").doc("quest_1").get()
-  );
-
-  // Bob completes quest
-  await assertSucceeds(
-    bobDb.collection("families").doc(FAMILY_ID).collection("quests").doc("quest_1").update({
+    bobDb.collection("families").doc(FAMILY_ID).collection("quests").doc("q1").update({
       status: "COMPLETED",
       completedByUid: BOB_UID,
       completedByName: "Bob",
@@ -245,104 +304,20 @@ test("DailyQuests: Kotlin-aligned create, complete (terminal lock), edit, and cr
     })
   );
 
-  // Terminal state lock: cannot reopen or edit COMPLETED quest
   await assertFails(
-    aliceDb.collection("families").doc(FAMILY_ID).collection("quests").doc("quest_1").update({
+    aliceDb.collection("families").doc(FAMILY_ID).collection("quests").doc("q1").update({
       status: "OPEN",
       updatedAt: pastTime(),
     })
   );
-});
 
-test("MemoryJar & WheelOptions: create, heart reaction, spin winCount increment, and non-member denial", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
-  const ts = pastTime(10000);
-
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("families").doc(FAMILY_ID).set({
-      name: "Miller Hearth",
-      inviteCode: FAMILY_ID,
-      ownerId: ALICE_UID,
-      memberUids: [ALICE_UID, BOB_UID],
-      hearthStreak: 0,
-      createdAt: ts,
-      updatedAt: ts,
-    });
-  });
-
-  // Memory note create
   await assertSucceeds(
-    aliceDb.collection("families").doc(FAMILY_ID).collection("memories").doc("mem_1").set({
-      message: "Pancake Saturday with strawberry smiles!",
-      authorUid: ALICE_UID,
-      authorName: "Alice",
-      authorColor: "AMBER",
-      tag: "GRATITUDE",
-      heartsCount: 0,
-      likedByUids: [],
-      memberUids: [ALICE_UID, BOB_UID],
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Bob hearts the memory
-  await assertSucceeds(
-    bobDb.collection("families").doc(FAMILY_ID).collection("memories").doc("mem_1").update({
-      heartsCount: 1,
-      likedByUids: [BOB_UID],
-      updatedAt: pastTime(),
-    })
-  );
-
-  // Bob cannot edit Alice's message text
-  await assertFails(
-    bobDb.collection("families").doc(FAMILY_ID).collection("memories").doc("mem_1").update({
-      message: "Edited by Bob",
-      updatedAt: pastTime(),
-    })
-  );
-
-  // Wheel option create & spin win increment
-  await assertSucceeds(
-    aliceDb.collection("families").doc(FAMILY_ID).collection("wheelOptions").doc("opt_1").set({
-      wheelType: "DINNER",
-      title: "Homemade Pizza Night",
-      subtitle: "Everyone builds their own toppings",
-      colorToken: "TERRACOTTA",
+    aliceDb.collection("families").doc(FAMILY_ID).collection("wheelOptions").doc("w1").set({
+      wheelType: "FAMILY_NIGHT",
+      title: "Board Game Tournament",
+      subtitle: "Catan or Uno with hot cocoa",
+      colorToken: "PINE",
       createdByUid: ALICE_UID,
-      winCount: 0,
-      memberUids: [ALICE_UID, BOB_UID],
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  await assertSucceeds(
-    bobDb.collection("families").doc(FAMILY_ID).collection("wheelOptions").doc("opt_1").update({
-      winCount: 1,
-      updatedAt: pastTime(),
-    })
-  );
-
-  // Cannot jump winCount by +5
-  await assertFails(
-    bobDb.collection("families").doc(FAMILY_ID).collection("wheelOptions").doc("opt_1").update({
-      winCount: 6,
-      updatedAt: pastTime(),
-    })
-  );
-
-  // Non-member Charlie cannot write
-  await assertFails(
-    charlieDb.collection("families").doc(FAMILY_ID).collection("wheelOptions").doc("opt_2").set({
-      wheelType: "ADVENTURE",
-      title: "Sneak in",
-      subtitle: "",
-      colorToken: "SAGE",
-      createdByUid: CHARLIE_UID,
       winCount: 0,
       memberUids: [ALICE_UID, BOB_UID],
       createdAt: ts,

@@ -2,10 +2,11 @@
 <resources>
     <string name="app_name">Hearth</string>
     <string name="auth_headline">Gather round the Hearth</string>
-    <string name="auth_subhead">One warm shared space for daily family quests, gratitude notes, and weekend spin wheels.</string>
+    <string name="auth_subhead">One warm shared home for daily family quests, mood check-ins, gratitude notes, rewards, and spin wheels.</string>
     <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="tab_home">Home</string>
     <string name="tab_quests">Quests</string>
-    <string name="tab_jar">Memory Jar</string>
+    <string name="tab_jar">Jar</string>
     <string name="tab_wheels">Wheels</string>
     <string name="onboarding_title">Set up your family Hearth</string>
     <string name="onboarding_subtitle">Create a new family hub or join with an invite code shared by someone at home.</string>
