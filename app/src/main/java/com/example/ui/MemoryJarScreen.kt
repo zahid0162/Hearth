@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -36,7 +38,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -202,13 +204,22 @@ private fun MemoryJarHeroCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -218,8 +229,8 @@ private fun MemoryJarHeroCard(
                 contentDescription = "Glass family gratitude and memory jar",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .size(104.dp)
+                    .clip(MaterialTheme.shapes.large)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -235,8 +246,9 @@ private fun MemoryJarHeroCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FilledTonalButton(
+                Button(
                     onClick = onPullRandom,
+                    shape = CircleShape,
                     modifier = Modifier.testTag("pull_random_memory_button")
                 ) {
                     Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -261,19 +273,27 @@ private fun MemoryNoteCard(
     val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val dateLabel = note.createdAt?.toDate()?.let { dateFormatter.format(it) } ?: "Today"
     val isDark = isSystemInDarkTheme()
-    val tintAlpha = if (isDark) 0.16f else 0.55f
+    val tintAlpha = if (isDark) 0.16f else 0.58f
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(1.dp, colorToken.color.copy(alpha = 0.28f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colorToken.softTint.copy(alpha = tintAlpha))
-                .padding(16.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            colorToken.softTint.copy(alpha = tintAlpha),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -288,7 +308,7 @@ private fun MemoryNoteCard(
                     MemberAvatarBadge(
                         name = note.authorName,
                         colorToken = colorToken,
-                        size = 32.dp
+                        size = 34.dp
                     )
                     Column {
                         Text(
@@ -304,21 +324,22 @@ private fun MemoryNoteCard(
                     }
                 }
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shape = MaterialTheme.shapes.small
+                    color = colorToken.color.copy(alpha = 0.12f),
+                    shape = CircleShape
                 ) {
                     Text(
                         text = tag.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        color = colorToken.color,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
             }
 
             Text(
-                text = note.message,
-                style = MaterialTheme.typography.bodyLarge,
+                text = "“${note.message}”",
+                style = MaterialTheme.typography.titleMedium,
+                fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurface
             )
 

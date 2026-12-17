@@ -6,10 +6,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,6 +133,7 @@ fun HearthHomeScreen(
     val openQuests = remember(quests) {
         quests.filter { QuestStatus.fromRaw(it.status) == QuestStatus.OPEN }
     }
+    val rewardRows = remember(rewards) { rewards.chunked(2) }
     val myEmbers = currentMember?.embers ?: 0L
     val myName = currentMember?.displayName ?: "Friend"
 
@@ -136,8 +141,8 @@ fun HearthHomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
             HearthLivingRoomHero(
@@ -192,7 +197,7 @@ fun HearthHomeScreen(
             }
         }
 
-        // Quick Action Pulse Cards (Quests + Memory Jar)
+        // Bento Quick Action Pulse Cards (Quests + Memory Jar)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -200,11 +205,13 @@ fun HearthHomeScreen(
             ) {
                 QuickPulseCard(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "${openQuests.size} Open Quests",
+                    metric = "${openQuests.size}",
+                    title = "Open Quests",
                     subtitle = openQuests.firstOrNull()?.title ?: "All caught up today!",
-                    actionLabel = if (openQuests.isNotEmpty()) "Done +${openQuests.first().rewardEmbers}" else "Open Quests",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    actionLabel = if (openQuests.isNotEmpty()) "Done +${openQuests.first().rewardEmbers}" else "See Quests",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    tintContainer = MaterialTheme.colorScheme.primaryContainer,
+                    tintOnContainer = MaterialTheme.colorScheme.onPrimaryContainer,
                     onCardClick = { onNavigateTab(HearthTab.QUESTS) },
                     onActionClick = {
                         val first = openQuests.firstOrNull()
@@ -215,15 +222,16 @@ fun HearthHomeScreen(
 
                 QuickPulseCard(
                     icon = Icons.Rounded.Favorite,
-                    title = "${memories.size} Jar Notes",
+                    metric = "${memories.size}",
+                    title = "Memory Notes",
                     subtitle = memories.firstOrNull()?.message ?: "Drop a sweet note today",
-                    actionLabel = "Pull Memory",
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    actionLabel = "Pull Note",
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    tintContainer = MaterialTheme.colorScheme.secondaryContainer,
+                    tintOnContainer = MaterialTheme.colorScheme.onSecondaryContainer,
                     onCardClick = { onNavigateTab(HearthTab.MEMORY_JAR) },
                     onActionClick = {
                         onPullRandomMemory()
-                        onNavigateTab(HearthTab.MEMORY_JAR)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -265,6 +273,7 @@ fun HearthHomeScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.large,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         tonalElevation = 1.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -275,7 +284,7 @@ fun HearthHomeScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.tertiaryContainer),
                                 contentAlignment = Alignment.Center
@@ -311,14 +320,14 @@ fun HearthHomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(126.dp)
+                            .height(132.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_family_treats),
@@ -332,8 +341,8 @@ fun HearthHomeScreen(
                                 .background(
                                     Brush.horizontalGradient(
                                         colors = listOf(
-                                            Color.Black.copy(alpha = 0.72f),
-                                            Color.Black.copy(alpha = 0.28f)
+                                            Color(0xFF28160E).copy(alpha = 0.85f),
+                                            Color(0xFF28160E).copy(alpha = 0.35f)
                                         )
                                     )
                                 )
@@ -341,7 +350,7 @@ fun HearthHomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
+                                .padding(18.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom
                         ) {
@@ -352,7 +361,7 @@ fun HearthHomeScreen(
                                     color = Color.White
                                 )
                                 Text(
-                                    text = "Redeem your $myEmbers Embers for real-life treats",
+                                    text = "You have $myEmbers Embers to spend",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.9f)
                                 )
@@ -379,15 +388,26 @@ fun HearthHomeScreen(
             }
         }
 
-        items(rewards, key = { it.id }) { reward ->
-            val me = currentMember
-            RewardShopCard(
-                reward = reward,
-                myEmbers = myEmbers,
-                canRedeem = me != null && myEmbers >= reward.costEmbers,
-                onRedeem = { if (me != null) onRedeemReward(reward, me) },
-                onDelete = { onDeleteReward(reward.id) }
-            )
+        items(rewardRows, key = { row -> row.joinToString("_") { it.id } }) { rowRewards ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowRewards.forEach { reward ->
+                    val me = currentMember
+                    RewardShopTile(
+                        reward = reward,
+                        myEmbers = myEmbers,
+                        canRedeem = me != null && myEmbers >= reward.costEmbers,
+                        onRedeem = { if (me != null) onRedeemReward(reward, me) },
+                        onDelete = { onDeleteReward(reward.id) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowRewards.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 
@@ -443,7 +463,7 @@ private fun HearthLivingRoomHero(
 
     val infiniteTransition = rememberInfiniteTransition(label = "emberGlow")
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
+        initialValue = 0.65f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
             animation = tween(2200, easing = FastOutSlowInEasing),
@@ -454,59 +474,78 @@ private fun HearthLivingRoomHero(
 
     Card(
         shape = MaterialTheme.shapes.extraLarge,
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.img_hearth_welcome),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF4F1D0E).copy(alpha = 0.90f),
+                                Color(0xFF9C381A).copy(alpha = 0.84f),
+                                Color(0xFFC56C24).copy(alpha = 0.78f)
+                            )
                         )
                     )
-                )
-        ) {
+            )
             Canvas(modifier = Modifier.matchParentSize()) {
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.08f * pulse),
-                    radius = size.maxDimension * 0.42f,
-                    center = Offset(size.width * 0.88f, size.height * 0.2f)
+                    color = Color(0xFFFFE5B4).copy(alpha = 0.14f * pulse),
+                    radius = size.maxDimension * 0.36f,
+                    center = Offset(size.width * 0.9f, size.height * 0.18f)
                 )
                 drawCircle(
-                    color = Color(0xFFFFE1A8).copy(alpha = 0.12f * pulse),
-                    radius = size.maxDimension * 0.24f,
-                    center = Offset(size.width * 0.82f, size.height * 0.78f)
+                    color = Color.White.copy(alpha = 0.08f * pulse),
+                    radius = size.maxDimension * 0.22f,
+                    center = Offset(size.width * 0.78f, size.height * 0.86f)
                 )
             }
 
             Column(
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.18f),
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "${family.hearthStreak} quests together",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFE6B8),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                         Text(
                             text = "$greeting, $greetingName",
                             style = MaterialTheme.typography.headlineLarge,
                             color = Color.White
                         )
-                        Text(
-                            text = "${family.hearthStreak} family quests completed together",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
                     }
 
                     Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = MaterialTheme.shapes.medium
+                        color = Color.Black.copy(alpha = 0.26f),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -516,7 +555,7 @@ private fun HearthLivingRoomHero(
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = Color(0xFFFFE1A8),
+                                tint = Color(0xFFFFD88D),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -534,13 +573,14 @@ private fun HearthLivingRoomHero(
                     Surface(
                         color = Color.White.copy(alpha = 0.18f),
                         shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
                             .clickable(onClick = onNavigateWheels)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -552,9 +592,9 @@ private fun HearthLivingRoomHero(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "$wheelLabel Pick",
+                                    text = "TONIGHT'S $wheelLabel PICK".uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.85f)
+                                    color = Color(0xFFFFE1A8)
                                 )
                                 Text(
                                     text = family.pinnedPickTitle,
@@ -564,14 +604,46 @@ private fun HearthLivingRoomHero(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open wheels",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
-                } else if (openQuestsCount > 0) {
-                    Text(
-                        text = "$openQuestsCount quests waiting • Spin a wheel to pin tonight's plan!",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
+                } else {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.15f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClick = onNavigateWheels)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (openQuestsCount > 0) {
+                                    "$openQuestsCount quests open • Spin a wheel for tonight!"
+                                } else {
+                                    "Spin a wheel to pin tonight's family plan"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.94f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Casino,
+                                contentDescription = "Open wheels",
+                                tint = Color(0xFFFFE1A8),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -586,19 +658,35 @@ private fun MoodMemberCard(
 ) {
     val mood = MoodTag.fromRaw(member.moodTag)
     val colorToken = HearthColorToken.fromRaw(member.avatarColor)
+    val isDark = isSystemInDarkTheme()
+    val tintAlpha = if (isDark) 0.14f else 0.55f
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(
+            width = if (isMe) 1.5.dp else 1.dp,
+            color = if (isMe) colorToken.color.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
-            .width(172.dp)
+            .width(176.dp)
             .clip(MaterialTheme.shapes.large)
             .clickable(enabled = isMe, onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            colorToken.softTint.copy(alpha = tintAlpha),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -608,11 +696,11 @@ private fun MoodMemberCard(
                 MemberAvatarBadge(
                     name = member.displayName,
                     colorToken = colorToken,
-                    size = 34.dp
+                    size = 36.dp
                 )
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small
+                    color = colorToken.color.copy(alpha = 0.14f),
+                    shape = CircleShape
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -622,13 +710,14 @@ private fun MoodMemberCard(
                         Icon(
                             imageVector = moodIcon(mood),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            tint = colorToken.color,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = mood.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -657,72 +746,104 @@ private fun MoodMemberCard(
 @Composable
 private fun QuickPulseCard(
     icon: ImageVector,
+    metric: String,
     title: String,
     subtitle: String,
     actionLabel: String,
-    containerColor: Color,
-    contentColor: Color,
+    accentColor: Color,
+    tintContainer: Color,
+    tintOnContainer: Color,
     onCardClick: () -> Unit,
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
+            .clip(MaterialTheme.shapes.extraLarge)
             .clickable(onClick = onCardClick)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = tintContainer.copy(alpha = 0.45f),
+                    radius = size.width * 0.48f,
+                    center = Offset(size.width * 0.92f, size.height * 0.08f)
                 )
             }
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.85f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.height(34.dp)
-            )
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(onClick = onActionClick)
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = metric,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = accentColor
+                    )
+                    Surface(
+                        color = tintContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = tintOnContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.height(34.dp)
+                    )
+                }
+
+                Surface(
+                    color = tintContainer,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .clickable(onClick = onActionClick)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tintOnContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -736,15 +857,20 @@ private fun ShoutoutCard(
     onDelete: () -> Unit
 ) {
     val colorToken = HearthColorToken.fromRaw(shoutout.fromColor)
+    val isDark = isSystemInDarkTheme()
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.width(268.dp)
+        border = BorderStroke(1.dp, colorToken.color.copy(alpha = 0.25f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.width(276.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colorToken.softTint.copy(alpha = if (isDark) 0.10f else 0.42f))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -759,7 +885,7 @@ private fun ShoutoutCard(
                     MemberAvatarBadge(
                         name = shoutout.fromName,
                         colorToken = colorToken,
-                        size = 28.dp
+                        size = 30.dp
                     )
                     Text(
                         text = "${shoutout.fromName} → ${shoutout.toName}",
@@ -771,22 +897,23 @@ private fun ShoutoutCard(
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = MaterialTheme.shapes.extraSmall
+                    shape = CircleShape
                 ) {
                     Text(
                         text = "+${shoutout.bonusEmbers}",
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
 
             Text(
                 text = "“${shoutout.message}”",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
                 fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -810,113 +937,153 @@ private fun ShoutoutCard(
 }
 
 @Composable
-private fun RewardShopCard(
+private fun RewardShopTile(
     reward: FamilyReward,
     myEmbers: Long,
     canRedeem: Boolean,
     onRedeem: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val iconTag = RewardIconTag.fromRaw(reward.iconTag)
     val progress = (myEmbers.toFloat() / reward.costEmbers.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.fillMaxWidth()
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (canRedeem) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer),
+                        .background(
+                            if (canRedeem) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = rewardIcon(iconTag),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        tint = if (canRedeem) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        },
+                        modifier = Modifier.size(22.dp)
                     )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = reward.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (reward.description.isNotBlank()) {
-                        Text(
-                            text = reward.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete reward ${reward.title}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape),
-                color = if (canRedeem) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.height(64.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column {
+                Text(
+                    text = reward.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (reward.description.isNotBlank()) {
+                    Text(
+                        text = reward.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (reward.redeemedCount > 0) {
+                    Text(
+                        text = "Claimed ${reward.redeemedCount}x",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = "${reward.costEmbers} Embers",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (reward.redeemedCount > 0) {
-                        val last = reward.lastRedeemedByName?.let { " • Last: $it" } ?: ""
-                        Text(
-                            text = "Claimed ${reward.redeemedCount}x$last",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                    color = if (canRedeem) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            }
 
-                if (canRedeem) {
-                    Button(
-                        onClick = onRedeem,
-                        modifier = Modifier.testTag("redeem_reward_${reward.id}")
-                    ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Claim Treat")
-                    }
-                } else {
-                    OutlinedButton(onClick = {}, enabled = false) {
-                        Text("Need ${reward.costEmbers - myEmbers} more")
-                    }
+            if (canRedeem) {
+                Button(
+                    onClick = onRedeem,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("redeem_reward_${reward.id}")
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Claim", maxLines = 1)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = {},
+                    enabled = false,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Need ${reward.costEmbers - myEmbers}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -153,13 +157,14 @@ fun QuestsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 QuestProgressHeroCard(
                     openCount = openCount,
                     completedCount = completedCount,
+                    totalCount = quests.size,
                     totalQuestsCompleted = family.hearthStreak,
                     progress = animatedProgress
                 )
@@ -183,17 +188,18 @@ fun QuestsScreen(
                                     } else {
                                         MaterialTheme.colorScheme.surface
                                     },
-                                    shape = MaterialTheme.shapes.medium,
-                                    tonalElevation = 1.dp,
-                                    modifier = if (isMe) {
-                                        Modifier.border(
-                                            width = 1.5.dp,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                            shape = MaterialTheme.shapes.medium
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
+                                    shape = MaterialTheme.shapes.large,
+                                    border = BorderStroke(
+                                        width = if (isMe || isLeader) 1.5.dp else 1.dp,
+                                        color = if (isMe) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                        } else if (isLeader) {
+                                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    ),
+                                    shadowElevation = 1.dp
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -204,7 +210,7 @@ fun QuestsScreen(
                                             MemberAvatarBadge(
                                                 name = member.displayName,
                                                 colorToken = HearthColorToken.fromRaw(member.avatarColor),
-                                                size = 34.dp
+                                                size = 36.dp
                                             )
                                             Surface(
                                                 color = if (isLeader) {
@@ -363,12 +369,13 @@ fun QuestsScreen(
 private fun QuestProgressHeroCard(
     openCount: Int,
     completedCount: Int,
+    totalCount: Int,
     totalQuestsCompleted: Long,
     progress: Float
 ) {
     Card(
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -377,68 +384,101 @@ private fun QuestProgressHeroCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            Color(0xFF5A2110),
+                            Color(0xFFAA4220),
+                            Color(0xFFCA7526)
                         )
                     )
                 )
                 .padding(20.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Daily Family Quests",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = if (openCount == 0 && completedCount > 0) {
-                                "Every quest completed — great teamwork!"
-                            } else {
-                                "$openCount open • $completedCount done"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                        )
-                    }
                     Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                        shape = MaterialTheme.shapes.medium
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = CircleShape
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
                                 contentDescription = "Total family quests completed",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                tint = Color(0xFFFFD88D),
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "$totalQuestsCompleted",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "$totalQuestsCompleted all-time",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
                             )
                         }
                     }
+
+                    Text(
+                        text = "Daily Family Quests",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White
+                    )
+
+                    Text(
+                        text = if (openCount == 0 && completedCount > 0) {
+                            "Every quest completed — great teamwork!"
+                        } else {
+                            "$openCount open • $completedCount completed today"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
                 }
 
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Box(
+                    modifier = Modifier.size(78.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 9.dp.toPx()
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.22f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = Color(0xFFFFDF9B),
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (totalCount == 0) "0" else "$completedCount/$totalCount",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "done",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -455,7 +495,7 @@ private fun QuestCard(
     val category = QuestCategory.fromRaw(quest.category)
     val cardColor by animateColorAsState(
         targetValue = if (isCompleted) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -465,7 +505,15 @@ private fun QuestCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = cardColor),
         shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompleted) 0.dp else 1.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isCompleted) {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompleted) 0.dp else 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -511,29 +559,30 @@ private fun QuestCard(
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall
+                        shape = CircleShape
                     ) {
                         Text(
                             text = category.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall
+                        shape = CircleShape
                     ) {
                         Text(
-                            text = "+${quest.rewardEmbers} Embers",
+                            text = "+${quest.rewardEmbers}",
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                     Text(
                         text = if (isCompleted && !quest.completedByName.isNullOrBlank()) {
-                            "Done by ${quest.completedByName}"
+                            "By ${quest.completedByName}"
                         } else {
                             "For ${quest.assignedToName}"
                         },

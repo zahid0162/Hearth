@@ -6,11 +6,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -396,8 +399,9 @@ fun SpinWheelsScreen(
                 val token = HearthColorToken.fromRaw(option.colorToken)
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 1.dp,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -433,14 +437,15 @@ fun SpinWheelsScreen(
                         }
                         if (option.winCount > 0) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.extraSmall
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = CircleShape
                             ) {
                                 Text(
                                     text = "${option.winCount}x",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -489,16 +494,27 @@ private fun SpinWheelCanvas(
     }
 
     Canvas(modifier = modifier) {
-        val diameter = size.minDimension - 28f
+        val diameter = size.minDimension - 32f
         val radius = diameter / 2f
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f + 10f)
         val center = Offset(topLeft.x + radius, topLeft.y + radius)
         val sweep = 360f / options.size
 
-        // Soft ambient rim behind wheel
+        // Soft drop shadow beneath wheel
         drawCircle(
-            color = rimColor.copy(alpha = 0.22f),
-            radius = radius + 9f,
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent),
+                center = Offset(center.x, center.y + 8f),
+                radius = radius + 20f
+            ),
+            radius = radius + 20f,
+            center = Offset(center.x, center.y + 8f)
+        )
+
+        // Warm walnut outer bezel
+        drawCircle(
+            color = Color(0xFF472719),
+            radius = radius + 12f,
             center = center
         )
 
@@ -551,37 +567,42 @@ private fun SpinWheelCanvas(
                 drawContext.canvas.nativeCanvas.restore()
             }
 
-            // Rim pegs at each slice boundary
+            // Brass rim pegs at each slice boundary
             options.indices.forEach { index ->
                 val angleRad = Math.toRadians((index * sweep).toDouble())
-                val pegRadius = radius - 3f
+                val pegRadius = radius + 5f
                 val px = center.x + (pegRadius * cos(angleRad)).toFloat()
                 val py = center.y + (pegRadius * sin(angleRad)).toFloat()
                 drawCircle(
-                    color = borderColor,
-                    radius = 5.5f,
+                    color = Color(0xFFFFD88D),
+                    radius = 5f,
                     center = Offset(px, py)
                 )
             }
         }
 
-        // Outer ring
+        // Warm gold trim ring
         drawCircle(
-            color = borderColor,
+            color = Color(0xFFE3AE52),
             radius = radius,
             center = center,
-            style = Stroke(width = 10f)
+            style = Stroke(width = 6f)
+        )
+        drawCircle(
+            color = rimColor.copy(alpha = 0.25f),
+            radius = 48.dp.toPx(),
+            center = center
         )
 
         // Top pointer triangle
         val pointerPath = Path().apply {
             moveTo(center.x, topLeft.y + 18f)
-            lineTo(center.x - 19f, topLeft.y - 14f)
-            lineTo(center.x + 19f, topLeft.y - 14f)
+            lineTo(center.x - 19f, topLeft.y - 16f)
+            lineTo(center.x + 19f, topLeft.y - 16f)
             close()
         }
         drawPath(path = pointerPath, color = pointerColor)
-        drawCircle(color = Color(borderColor.toArgb()), radius = 4.5f, center = Offset(center.x, topLeft.y - 4f))
+        drawCircle(color = Color(0xFFFFD88D), radius = 5f, center = Offset(center.x, topLeft.y - 5f))
     }
 }
 
